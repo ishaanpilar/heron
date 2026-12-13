@@ -3,7 +3,8 @@
 Print orientation: the flat magnetic face on the bed. Print-up = gripper +z (toward the arm).
 
 Design rules applied:
-- Every surface above the bed faces down at most 45 deg from vertical (checked automatically below).
+- Every surface above the bed faces down at most 45 deg from vertical (checked automatically below),
+  apart from a 4 mm bridge over the USB-C plug opening.
   Horizontal holes are small (Ø3.2) or have a 45 deg teardrop roof. Ishaan's collar lip is kept exactly:
   his monitor mount proved it prints unsupported.
 - Chamfers, not fillets: 45 deg chamfers print cleanly on any face. Inside corners at the load-carrying
@@ -54,9 +55,12 @@ BORE_PROFILE = [            # (r, z) of the charger cavity, z from the flat face
     (0, -1), (32.05, -1), (31.05, 0.0), (30.05, 1.0), (30.05, 4.5), (30.02, 4.76), (29.92, 5.0),
     (29.76, 5.21), (29.55, 5.37), (29.31, 5.47), (29.02, 5.5), (28.5, 5.5), (27.5, 6.5), (27.5, 8.0), (0, 8.0)]
 R_OUT = 34.97               # collar OD/2, 1.5 mm chamfers top and bottom
-NOTCH_R = (29.0, 41.0)      # cable cradle runs radially from the bore to past r = 40 (open end)
-NOTCH_TAB = 40.0            # the tab around the cradle ends here
+NOTCH_R = (29.0, 47.0)      # cable cradle runs from the bore toward +x (the arm side) out through the flange end
 NOTCH_W, NOTCH_FLOOR = 8.0, 2.5
+# USB-C plug passage under the cross-web: the cable's far end (the plug) has to thread through once.
+# Typical USB-C overmold is ~12-13 x 6.5-7.5 mm; this opening clears 15 x 8.5.
+PLUG_W, PLUG_H = 15.0, 8.5
+PLUG_X0 = 31.0             # the opening starts as a 3 mm pocket before the web, so the plug can be angled in
 
 # ---- body ----
 FLANGE_X = 46.0             # flange reaches out to x = 46 on the +x side
@@ -66,7 +70,7 @@ CHARGER_KEEP_R = 28.0       # behind the lip the charger's back needs r < 27.5: 
 CHARGER_KEEP_H = 6.5        # ... for this height above the collar back
 GUSSET = 4.0
 WEB_X = (34.0, 42.0)
-WEB_TOP = -46.0
+WEB_TOP = -43.0
 BOSS_HALF = 10.3            # square boss around the axis (+-10.3), corners chamfered 3 mm
 
 
@@ -93,14 +97,12 @@ def yz_prism(pts, x0, x1):
 
 
 def collar_and_flange():
-    # Outline (XY): hull of the collar circle and the flange corners (chamfered), plus the notch tab at -y.
+    # Outline (XY): hull of the collar circle and the flange corners (chamfered). The collar is round all
+    # the way round: the cable leaves toward +x, inside the flange, hidden behind the phone.
     circle = Point(0, 0).buffer(R_OUT, 128)
     c = 4.0
     corners = [(FLANGE_X, FLANGE_Y - c), (FLANGE_X - c, FLANGE_Y), (FLANGE_X, -FLANGE_Y + c), (FLANGE_X - c, -FLANGE_Y)]
-    outline = MultiPoint(list(circle.exterior.coords) + corners).convex_hull
-    tab = SPoly([(-NOTCH_W / 2 - 3.5, -NOTCH_TAB), (NOTCH_W / 2 + 3.5, -NOTCH_TAB),
-                 (NOTCH_W / 2 + 3.5, -R_OUT + 3), (-NOTCH_W / 2 - 3.5, -R_OUT + 3)])
-    outline = outline.union(tab).simplify(0.01)
+    outline = MultiPoint(list(circle.exterior.coords) + corners).convex_hull.simplify(0.01)
     body = extrude(Polygon(*list(outline.exterior.coords)[:-1], align=None), amount=H)
     body = Pos(0, 0, -body.bounding_box().min.Z) * body  # the outline's winding may extrude downward
     # Chamfer the top and bottom outer edges (bottom = elephant-foot relief; the magnetic face stays flat).
@@ -115,8 +117,24 @@ def collar_and_flange():
     cradle = Plane.XZ * Polygon(*[(x, z) for x, z in u], align=None)
     cradle = extrude(cradle, amount=NOTCH_R[1] - NOTCH_R[0])  # along -y from y=0
     cradle = Pos(0, -NOTCH_R[0], 0) * cradle
-    part = body - cavity - cradle
+    part = body - cavity
     return Pos(0, 0, ZF) * part
+
+
+def cable_cuts():
+    """The cable route, cut after the plates/web are added: his U-cradle (open on top, toward the arm)
+    from the bore out through the flange end, and a plug-sized opening under the cross-web."""
+    r = NOTCH_W / 2
+    u = [(-r, H + 1)] + [(-r * math.cos(t), NOTCH_FLOOR + r - r * math.sin(t) * 0.75)
+                         for t in np.linspace(0, math.pi, 13)] + [(r, H + 1)]
+    cradle = yz_prism([(y, ZF + z) for y, z in u], NOTCH_R[0], NOTCH_R[1])
+    # Plug opening (YZ): flat floor at the cradle floor, vertical sides PLUG_H high, then a 45 deg roof up
+    # to a 4 mm flat (a 4 mm bridge prints clean; nothing else in it faces down).
+    w, zf = PLUG_W / 2, ZF + NOTCH_FLOOR
+    zs = zf + PLUG_H
+    arch = [(-w, zf), (w, zf), (w, zs), (2.0, zs + w - 2.0), (-2.0, zs + w - 2.0), (-w, zs)]
+    opening = yz_prism(arch, PLUG_X0, FLANGE_X + 1.0)
+    return [cradle, opening]
 
 
 def plate(y0, y1, side):
@@ -211,6 +229,8 @@ def build():
     # Keep the charger's back clear behind the lip (and keep the plates' undersides above it).
     keep = Pos(0, 0, ZF + H + CHARGER_KEEP_H / 2 - 0.01) * Cylinder(27.6, CHARGER_KEEP_H)
     part = part - keep
+    for cut in cable_cuts():
+        part = part - cut
     for side in ("horn", "idler"):
         for cut in holes(side):
             part = part - cut
@@ -228,8 +248,11 @@ def overhang_report(mesh: trimesh.Trimesh):
     small_holes = np.zeros(len(c), bool)
     for hx, hz, rr in centres:
         small_holes |= (np.abs(c[:, 1]) > 16) & (np.hypot(c[:, 0] - hx, c[:, 2] - hz) < rr)
-    bad = down & above_bed & ~his_lip & ~small_holes
-    return float(a[bad].sum()), float(a[down & above_bed & his_lip].sum()), float(a[down & above_bed & small_holes].sum())
+    top = ZF + NOTCH_FLOOR + PLUG_H + PLUG_W / 2 - 2.0
+    bridge = (n[:, 2] < -0.99) & (np.abs(c[:, 2] - top) < 0.05) & (np.abs(c[:, 1]) <= 2.01) & (c[:, 0] > PLUG_X0 - 0.1)
+    bad = down & above_bed & ~his_lip & ~small_holes & ~bridge
+    return (float(a[bad].sum()), float(a[down & above_bed & his_lip].sum()),
+            float(a[down & above_bed & small_holes].sum()), float(a[bridge].sum()))
 
 
 def section_stress(mesh: trimesh.Trimesh, z: float, force=30.0):
@@ -255,6 +278,21 @@ def section_stress(mesh: trimesh.Trimesh, z: float, force=30.0):
     s_far = force * (cx + R_OUT) * (cx - px.min()) / iy + force / area
     s_side = force * (abs(cy) + R_OUT) * (py.max() - cy) / ix + force / area
     return area, max(s_far, s_side), (cx, cy)
+
+
+def payload_envelope():
+    """Charger back + phone + cable, in the head frame at tilt zero. The cable lies in the cradle and
+    leaves the flange end toward +x; its first 20 mm past the flange are modelled as stiff."""
+    zb, zf = ZF + H, ZF
+    charger = trimesh.creation.cylinder(radius=27.4, height=6.0, sections=96)
+    charger.apply_translation([0, 0, zb + 3.0])
+    ph = v1.PHONE
+    phone = v1.box([-ph["long"] / 2, -ph["short"] / 2, zf - ph["thick"]], [ph["long"] / 2, ph["short"] / 2, zf])
+    zc = ZF + NOTCH_FLOOR + 2.5
+    cable = trimesh.creation.cylinder(radius=2.5, height=FLANGE_X + 20 - NOTCH_R[0], sections=32)
+    cable.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0]))
+    cable.apply_translation([(NOTCH_R[0] + FLANGE_X + 20) / 2, 0, zc])
+    return v1.union([charger, phone, cable])
 
 
 CARVE_RANGE = (-26.0, 38.0)   # tilt range (deg) the plates are carved clear of the bracket for
@@ -286,12 +324,20 @@ def main():
 
     walls = hole_walls(mesh)
     print("  material outside the screw counterbores: " + ", ".join(f"{k} {v:.1f} mm" for k, v in walls.items()))
-    bad, lip, holes_a = overhang_report(mesh)
+    bad, lip, holes_a, bridge = overhang_report(mesh)
     print(f"  overhangs > 45 deg needing support: {bad:.1f} mm2  "
-          f"(his collar lip {lip:.1f} mm2 and Ø3.2 hole roofs {holes_a:.1f} mm2: print fine unsupported)")
+          f"(his collar lip {lip:.1f} mm2, Ø3.2 hole roofs {holes_a:.1f} mm2, 4 mm bridge over the plug "
+          f"opening {bridge:.1f} mm2: print fine unsupported)")
+    # Can the USB-C plug thread through? Push plug-sized blocks along the whole cable route.
+    for pw, ph in ((12.5, 7.0), (14.5, 8.0)):
+        zf = ZF + NOTCH_FLOOR + 0.1
+        blk = v1.box([PLUG_X0 + 0.1, -pw / 2, zf], [FLANGE_X + 5, pw / 2, zf + ph])
+        hit = trimesh.boolean.intersection([mesh, blk], engine="manifold").volume
+        print(f"  USB-C plug {pw} x {ph} mm through the opening under the web: "
+              f"{'passes' if hit < 0.5 else f'BLOCKED ({hit:.1f} mm3)'}")
 
     ref = trimesh.load(REF / "ambrane_collar.stl")
-    ref.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 0, 1]))
+    ref.apply_transform(trimesh.transformations.rotation_matrix(math.pi, [0, 0, 1]))  # his notch -> +x
     ref.apply_translation([0, 0, ZF])
     for z in (0.5, 3.0, 5.2, 6.8):
         def bore_r(m):
@@ -299,7 +345,7 @@ def main():
             p = np.vstack(s.discrete)[:, :2]
             r = np.hypot(*p.T)
             ang = np.degrees(np.arctan2(p[:, 1], p[:, 0]))
-            return r[(r < 32) & (np.abs(ang) < 60)].min()
+            return r[(r < 32) & (np.abs(ang) > 120)].min()   # away from the notch and flange
         print(f"  collar check z={z}: bore r v2 {bore_r(mesh):.2f} vs his {bore_r(ref):.2f}")
 
     for z in (ZF + H + 0.3, ZF + H + GUSSET + 0.5):
@@ -310,11 +356,13 @@ def main():
     # Tilt sweep against the trimmed bracket, motor 6 and the wrist link (head + charger + phone + cable).
     fixed = trimesh.load(OUT / "wrist_roll_follower_nofinger.stl")
     servo = trimesh.load(REF / "servo6_in_gripper_frame.stl")
-    payload = v1.payload_envelope(ZF + H, 6.0)
+    payload = payload_envelope()
     obs = v1.union([fixed, servo, v1.wrist_envelope()])
     clash = trimesh.boolean.intersection([v1.union([mesh, payload]), obs], engine="manifold").volume
     print(f"  overlap at tilt 0 with bracket/servo/wrist: {clash:.1f} mm3")
     lo, hi = v1.sweep(mesh, payload, [fixed, servo, v1.wrist_envelope()], Q0, step=2.0, max_rel=90.0)
+    # plus the cable after it leaves the flange: it has to reach the arm, so check it runs up past the
+    # servo without being pinched, i.e. the stub is free over the whole range (part of the sweep above)
     limits = {"q0_urdf_deg": Q0, "tilt_min_deg": lo + 4 if lo < 0 else 0.0, "tilt_max_deg": hi - 4 if hi > 0 else 0.0,
               "design": "head_v2", "note": "relative to q0; CAD sweep vs trimmed bracket, motor 6, wrist link; minus 4 deg"}
     (ROOT / "cad" / "tilt_limits.json").write_text(json.dumps(limits, indent=2) + "\n")
