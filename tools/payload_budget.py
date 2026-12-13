@@ -32,6 +32,11 @@ def stall_nm(volts: float, kgcm_at_6v: float = 16.5) -> float:
     return kgcm_at_6v * KGCM * volts / 6.0
 
 
+def rated_nm(volts: float, kgcm_at_6v: float = 4.0) -> float:
+    """Datasheet rated (continuous) torque: 4 kg.cm at 6 V, scaled linearly. Estimate below 6 V."""
+    return kgcm_at_6v * KGCM * volts / 6.0
+
+
 PHONES = {  # grams (Apple spec sheets)
     "iPhone 13/14": 172,
     "iPhone 15 Pro": 187,
@@ -91,9 +96,9 @@ def main():
     a = ap.parse_args()
 
     stall = stall_nm(a.volts)
-    sustain = 0.4 * stall  # rule of thumb: hold continuously below ~40% of stall to stay cool
+    sustain = rated_nm(a.volts)  # continuous holds must stay under datasheet rated torque
     print(f"STS3215 C001 @ {a.volts} V: stall ~{stall:.2f} N.m ({stall / KGCM:.1f} kg.cm); "
-          f"sustained target <= {sustain:.2f} N.m (40% stall)")
+          f"rated (continuous) ~{sustain:.2f} N.m")
     print(f"payload = phone + puck {a.puck:.0f} g + mount {a.mount:.0f} g, COM {a.reach:.0f} mm past wrist_flex,"
           f" mode={a.mode}\n")
 

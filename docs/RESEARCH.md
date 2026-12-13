@@ -51,24 +51,27 @@ doesn't stop the phone spinning on it.
 
 Servo: STS3215 C001 (7.4 V, 1/345). Spec: 16.5 kg·cm stall / 4 kg·cm rated at 6 V
 ([datasheet](https://core-electronics.com.au/attachments/uploads/sts3215-smart-servo-datasheet-translated.pdf)).
-**At 5 V (estimate, linear in V): ~13.8 kg·cm (1.35 N·m) stall.** The script holds to ≤40 % of stall (0.54 N·m)
-for long holds.
+**At 5 V (estimates, linear in V): ~1.35 N·m stall and ~0.33 N·m rated (continuous).** Anything held for minutes
+must stay under the rated figure. Stall is only for brief moves.
 
-Gravity torque, N·m (shoulder / elbow / wrist), 300 g payload:
+Gravity torque, N·m (shoulder / elbow / wrist), payload = phone 199–233 g + puck 46 g + mount 40 g:
 
 | Pose | A: plate beyond jaw tips | B: cup on roll horn, no gripper |
 |---|---|---|
-| **Tower**: upper arm + forearm vertical, wrist level, screen faces user | 0.58–0.63 (hot) | **0.25–0.28 (ok)** |
-| Forearm level (reaching forward) | 1.27–1.37 (~95 % stall) | 0.83–0.91 (hot) |
-| Everything horizontal | over stall | over stall |
+| **Tower**: upper arm + forearm vertical, wrist level, screen faces user | 0.58–0.63 (~2× rated) | **0.25–0.28 (under rated)** |
+| Tower lean (upper 80°, forearm 75°) | 0.88–0.96 | 0.51–0.56 (over rated: brief only) |
+| Forearm level (reaching forward) | 1.27–1.37 (~95 % stall) | 0.83–0.91 |
 
 Conclusions:
-1. **Home pose = "tower"**, like a head on a neck. Pan, wrist_flex and wrist_roll do most of the expressing.
-   Reaching poses are brief gestures only.
-2. **Option B (mount on the roll horn, gripper servo removed) halves the load**. Option A is marginal even in tower.
+1. **Option B in the tower pose is the only sustainable holding configuration at 5 V.** Option A is ruled out for
+   holding poses.
+2. **Home pose = "tower"**, like a head on a neck. Pan, wrist_flex and wrist_roll do the expressing. Any lean or
+   reach is a brief gesture before returning to tower.
 3. Caveats: 5 V torque is extrapolated, URDF masses are assumed, and P=16 droop is not modelled.
    **The dummy-weight test (≈300 g, tower pose, several minutes, watch load and temperature) decides it.**
-   Fallback: 12 V C047 servos (30 kg·cm) on shoulder_lift and elbow, with a 12 V supply.
+   Fallback: 12 V C047 servos (30 kg·cm stall / 10 kg·cm rated) on shoulder_lift and elbow, with a 12 V supply.
+4. Check in phase 2: tower needs wrist_flex near +90° against a ±95° limit, which leaves little headroom for a
+   nod in one direction. A slight backward forearm lean may be needed.
 
 ## 5. The mount: the governing requirement
 
@@ -85,6 +88,16 @@ would swing like a flag.
   - **Software cost:** motor ID 6 disappears from the bus. LeRobot's `SOFollower` and the old scripts expect
     6 motors, so we need a 5-motor bus config.
 - Cable: route the puck cable along the forearm, with a service loop for ±100° roll.
+
+**L-cradle, not a single ledge.** In the tower pose the puck face is vertical, so the phone hangs in shear,
+MagSafe's weakest direction. A ledge carries the load. A single ledge under the short edge rotates with the cup,
+though, so after a 90° roll it sits on the phone's side and landscape is unsupported. The cradle therefore
+needs a short-edge ledge and one long-edge ledge (an L).
+- This fixes the roll direction: portrait → landscape must always roll so the long-edge ledge ends up
+  underneath. `set_orientation` in phase 2 must respect it.
+- The ledge positions depend on the exact phone outline and the MagSafe ring-centre offset. Take both from
+  Apple's [Accessory Design Guidelines](https://developer.apple.com/accessories/Accessory-Design-Guidelines.pdf)
+  for the exact model; don't guess.
 
 Fit tolerances seen in printable MagSafe holders: +0.15 mm snug, −0.2 mm press-fit in PETG, PLA often too
 tight. Print `stl/magsafe_fit_test_rings.stl` (+0.0 … +0.4 mm, 1–5 tabs) and pick the snug one.
@@ -105,4 +118,7 @@ The ring set is 192 × 124 mm. It fits an A1/P1/X1 bed, but not an A1 mini.
 
 - The recorded sleep fold was read **without** a phone. Check a ~165 × 78 mm phone envelope against the base
   and the table at that pose before commanding it with the phone on.
-- Plan a mechanical ledge in the cup design (§3).
+- Design the L-cradle once the phone model is known (§5).
+- The new `.venv` has no LeRobot yet. Before phase 2, check where the `my_follower` calibration JSON lives
+  against the path the current `so_follower` class looks up. If they differ, `connect()` starts interactive
+  recalibration on the real arm.

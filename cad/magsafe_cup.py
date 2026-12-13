@@ -56,7 +56,7 @@ def fit_rings(p: CupParams, clearances=(0.0, 0.1, 0.2, 0.3, 0.4)):
             Cylinder(d / 2, 3, align=(Align.CENTER, Align.CENTER, Align.MIN))
         for k in range(i + 1):
             ring += Pos(d / 2 + 2.4, -6 + 4 * k, 0) * Box(2.5, 2, 3, align=(Align.CENTER, Align.CENTER, Align.MIN))
-        pitch = p.puck_d + 10  # 3 per row -> fits a 180 mm A1 mini bed
+        pitch = p.puck_d + 10  # 3 per row -> ~192 x 124 mm: fits A1/P1/X1, NOT an A1 mini
         parts.append(Pos((i % 3) * pitch, (i // 3) * pitch, 0) * ring)
     out = parts[0]
     for r in parts[1:]:
