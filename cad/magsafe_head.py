@@ -93,15 +93,26 @@ def build(q0: float, zb: float, protrude: float, strut_w: float):
 
 
 def payload_envelope(zb: float, protrude: float) -> trimesh.Trimesh:
-    """Charger back + phone, in the head frame at q0. The phone's long side runs along y (parallel to
-    the tilt axis), so tilting doesn't swing its long dimension into the bracket."""
+    """Charger back + phone, in the head frame at q0.
+
+    Placement rule: in portrait the phone's long side runs ACROSS motor 6's axis (along x), so motor 6 is
+    a pitch for the portrait face. (After a 90 deg roll it acts as yaw; the motion code accounts for that.)"""
     charger = trimesh.creation.cylinder(radius=30.0, height=protrude, sections=96)
     charger.apply_translation([0, 0, zb + protrude / 2])
     m = CASE_MARGIN
     lip = zb - 7.0
-    phone = box([-PHONE["short"] / 2 - m, -PHONE["long"] / 2 - m, lip - PHONE["thick"] - m],
-                [PHONE["short"] / 2 + m, PHONE["long"] / 2 + m, lip])
+    phone = box([-PHONE["long"] / 2 - m, -PHONE["short"] / 2 - m, lip - PHONE["thick"] - m],
+                [PHONE["long"] / 2 + m, PHONE["short"] / 2 + m, lip])
     return union([charger, phone])
+
+
+def wrist_envelope() -> trimesh.Trimesh:
+    """The wrist link (roll motor + wrist_roll_pitch part) spins relative to the head, so treat its swept
+    volume as a solid: radius 41 mm about the roll axis, from the roll horn (z=0) to z=+57
+    (measured from the URDF meshes, cad/ref/wrist_link_in_gripper_frame_roll0.stl)."""
+    w = trimesh.creation.cylinder(radius=41.0, height=57.0, sections=128)
+    w.apply_translation([0, 0, 57.0 / 2])
+    return w
 
 
 def sweep(head, payload, obstacles, q0, step=2.0, max_rel=60.0):
@@ -152,13 +163,17 @@ def main():
     obs = union([fixed_nf, servo])
     clash0 = trimesh.boolean.intersection([union([head, payload]), obs], engine="manifold").volume
     print(f"overlap at tilt 0 (head+payload vs bracket+servo): {clash0:.1f} mm3")
-    lo, hi = sweep(head, payload, [fixed_nf, servo], a.q0)
+    self_clash = trimesh.boolean.intersection([head, payload], engine="manifold").volume
+    print(f"overlap charger/phone vs head itself: {self_clash:.1f} mm3")
+    if clash0 > 5 or self_clash > 5:
+        raise SystemExit("design clash at tilt 0: change --zb / --protrude")
+    lo, hi = sweep(head, payload, [fixed_nf, servo, wrist_envelope()], a.q0)
     margin = 4.0
     limits = {"q0_urdf_deg": a.q0, "tilt_min_deg": lo + margin if lo < 0 else 0.0,
               "tilt_max_deg": hi - margin if hi > 0 else 0.0, "zb_mm": a.zb, "protrude_mm": a.protrude,
               "note": "tilt is relative to q0; limits from a CAD sweep against the trimmed bracket, minus 4 deg"}
     (ROOT / "cad" / "tilt_limits.json").write_text(json.dumps(limits, indent=2) + "\n")
-    print(f"collision-free tilt (head + charger + phone vs bracket + servo): {lo:+.0f} .. {hi:+.0f} deg "
+    print(f"collision-free tilt (head + charger + phone vs bracket + servo + wrist link): {lo:+.0f} .. {hi:+.0f} deg "
           f"-> software limits {limits['tilt_min_deg']:+.0f} .. {limits['tilt_max_deg']:+.0f} (cad/tilt_limits.json)")
 
 

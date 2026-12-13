@@ -104,9 +104,13 @@ class MotionController:
         h = self.poses["home"]["joints"]
         yaw = max(-40.0, min(40.0, yaw_deg))
         pitch = max(-20.0, min(20.0, pitch_deg))
-        # Pitch: tilt takes what it can, wrist_flex the rest. Negative wrist_flex tips the head up.
+        # Pitch: in portrait, motor 6's axis runs across the phone (docs/BUILD.md placement rule), so tilt
+        # is a pitch and takes what it can; wrist_flex does the rest. After a 90 deg roll, motor 6 would be
+        # a yaw, so in landscape tilt stays level and wrist_flex does all of it.
+        # Negative wrist_flex tips the head up.
         t_lo, t_hi = C.tilt_limits()
-        tilt = max(t_lo, min(t_hi, pitch if C.TILT_SIGN else 0.0))
+        use_tilt = self.orientation == "portrait" and C.TILT_SIGN is not None
+        tilt = max(t_lo, min(t_hi, pitch)) if use_tilt else 0.0
         self._submit(Move([{"shoulder_pan": h["shoulder_pan"] + yaw, "tilt": tilt,
                             "wrist_flex": h["wrist_flex"] - (pitch - tilt)}], name="look_at"))
 
@@ -159,7 +163,19 @@ class MotionController:
         self.fault = None
         self._over_since.clear()
 
-    def close(self):
+    def close(self, fold: bool = True, timeout: float = 30.0):
+        """Stop. On the real arm, fold to the verified sleep pose first (lowest load), then close the port
+        WITH TORQUE STILL ON. Releasing would drop the phone, so it's never automatic."""
+        if fold and not self.dry_run and self.connected and self._pose_allowed("sleep") and not (
+                self.fault and "stall" in self.fault):
+            self.fault = None
+            self.sleep()
+            end = time.monotonic() + timeout
+            while time.monotonic() < end and (self._q.qsize() or self.moving):
+                time.sleep(0.1)
+        if not self.dry_run:
+            log.warning("!" * 60 + "\n  Motion stopped. The servos are STILL TORQUED and holding the phone,\n"
+                        "  with no watchdog running. Support the arm, or restart the hub.\n" + "!" * 60)
         self._stop.set()
         self._abort.set()
         self._thread.join(timeout=2)

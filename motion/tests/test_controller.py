@@ -118,3 +118,22 @@ def test_stall_detected():
         assert faults and "stall" in faults[0]
     finally:
         m.close()
+
+
+def test_landscape_look_at_never_moves_tilt(monkeypatch):
+    monkeypatch.setattr(C, "TILT_SIGN", 1)
+    m = MotionController(dry_run=True, watchdog=False)
+    try:
+        m.wake()
+        m.set_orientation("landscape_left")
+        settle(m)
+        tilt0 = m.target["tilt"]
+        m.look_at(0, 10)
+        settle(m)
+        assert abs(m.target["tilt"] - tilt0) < 1e-6
+        m.set_orientation("portrait")
+        m.look_at(0, 10)
+        settle(m)
+        assert abs(m.target["tilt"] - 10) < 0.5
+    finally:
+        m.close()

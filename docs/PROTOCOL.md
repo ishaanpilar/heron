@@ -109,3 +109,35 @@ written here, so agree or change them, then fold them into the sections above.
     `sleep()`. Either way the face goes `sad` with a status line, and the hub makes no automatic move
     (wake, attention, nod, idle sleep) until `status()["fault"]` clears. Cards still show. Explicit
     `/motion` calls are not blocked (MotionController itself refuses all but sleep while faulted).
+
+## Proposed: clarifications from the face app (2026-12-13, not yet agreed)
+
+The face app (face/) already does what is described below. The hub should match it, or this section
+should be changed. Details are in face/README.md.
+
+1. **`landscape_left` / `landscape_right`, physically.** `landscape_left` means the phone is turned 90°
+   counter-clockwise as the user sees it facing the screen: its top edge (Dynamic Island) points to the
+   user's left. The face then rotates its content by CSS `rotate(90deg)`. `landscape_right` is the
+   mirror case: clockwise, top edge to the right, `rotate(-90deg)`. motion/ must map these to the
+   matching `wrist_roll` signs.
+2. **`tap` coordinates** are 0..1 in the upright content frame, as the user sees it (x left→right,
+   y top→bottom). Unlike `look`, y points down. They are not raw physical-screen coordinates, so they
+   mean the same thing in every orientation.
+3. **Hello reply.** The face accepts the reply as separate `face`, `orientation` and `notify` (and
+   optionally `state`) messages. It also accepts one bundled
+   `{type:"sync", face, orientation, state, cards:[…]}`.
+   - Cards the face has but the hub does not re-send within 3 s of connecting are dropped.
+   - When the hub re-sends a card, `ttl_s` should be the time that card has **left**, not its original
+     ttl.
+4. **A `notify` with an id that already exists** updates that card in place, moves it to the top and
+   restarts its ttl. It never makes a duplicate.
+5. **Expression ownership.** The face does not change its expression on `notify` by itself. It only
+   glances at the card and perks up. The hub sends the `face` message (alert/surprised), as in
+   "Default behaviour".
+6. **More than 3 cards.** A 4th card hides the oldest without dismissing it. The hidden card's ttl keeps
+   running, and it shows again if a newer card leaves first. The hub never has to dismiss a card just
+   to make room.
+7. **Keepalive.** With no `pong` or any other frame for 25 s, the face reconnects. Backoff is 1, 2, 4,
+   8, then 10 s, with jitter.
+8. **Static serving.** The hub should serve `face/` with `Cache-Control: no-cache`, because iOS Home
+   Screen apps cache hard. `.js` must be served as `text/javascript`, because the app uses ES modules.

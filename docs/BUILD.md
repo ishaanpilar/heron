@@ -28,7 +28,9 @@ Knobs, if needed:
 4. Press the Ambrane charger into the collar from the back, as in your monitor mount. Run its cable along the
    forearm and leave a loose service loop at the wrist, enough for ±100° of wrist_roll.
 5. The charger needs its own USB-C PD supply. Never power it from the 5 V servo supply.
-6. Before trusting landscape: hold the bare head vertical with the phone on it and turn it 90°. If the phone
+6. **Phone placement rule:** in portrait, motor 6's axis runs ACROSS the phone (left-right), so motor 6 nods
+   the face up and down. MagSafe doesn't fix rotation: place the phone this way every time.
+7. Before trusting landscape: hold the bare head vertical with the phone on it and turn it 90°. If the phone
    slides on the magnets, tell me and I'll add a small ledge.
 
 ## First power-on (supervised, with Ishaan holding the arm)
@@ -46,7 +48,12 @@ the version the arm worked with on 9 Nov.
 3. Tilt: in `motion/config.py`, set `TILT_ZERO_PCT` (the gripper % with the charger face level). Then set
    `TILT_SIGN` after one small supervised tilt move. Until `TILT_SIGN` is set, tilt is clamped to ±8°.
 4. Small moves: `python -m motion --arm do nod`, then `attention`, then `landscape_left` / `portrait`.
-5. Watch the temperatures: `status()` in the hub (`/health`). The watchdog stops the arm at 58 °C, or at 85 % load
+5. Landscape direction: `do landscape_left` must turn the phone 90° **counter-clockwise as you see it**, with
+   its top edge (Dynamic Island) pointing to your left (face app convention, `face/js/layout.js`). If it goes
+   the other way, swap the ±90 signs in `MotionController.set_orientation` / `_orientation_offset`.
+6. If `wake` faults with "stall" and nothing is in the way, it's most likely droop under load (LeRobot P=16),
+   not a jam. Tell me rather than raising the limits.
+7. Watch the temperatures: `status()` in the hub (`/health`). The watchdog stops the arm at 58 °C, or at 85 % load
    held for 3 s.
 
 The so101-follower MCP server and the hub must never run at the same time: they share the serial port.

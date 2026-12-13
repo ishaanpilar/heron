@@ -19,7 +19,7 @@ log = logging.getLogger("hub.behaviour")
 # MotionController methods that /motion may call, with how to call them.
 MOTION_ACTIONS = (
     "wake", "sleep", "home", "set_orientation", "look_at", "nod", "shake",
-    "tilt_curious", "attention", "idle", "stop",
+    "tilt_curious", "attention", "idle", "stop", "clear_fault",
 )
 # What /notify's `gesture` may be. `none` keeps the arm still (no wake either).
 GESTURES = ("attention", "nod", "shake", "tilt_curious", "none")

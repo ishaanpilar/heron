@@ -1,0 +1,329 @@
+/* Face app styles.
+   Everything that moves all day uses transform / opacity only, so iOS can keep it on the compositor.
+   Colours: one "ink" colour for the face, shifted a little per expression (set as a class on #stage). */
+
+:root {
+  --bg: #000;               /* OLED black: pixels off */
+  --ink: #f1e6d0;           /* warm ivory, the neutral face colour */
+  --muted: rgba(241, 230, 208, 0.55);
+  --card-bg: #0f0f10;
+  --card-line: rgba(255, 255, 255, 0.07);
+  --amber: #ffb24a;
+  --vw: 100vw;              /* set from JS (window.innerWidth / innerHeight) */
+  --vh: 100vh;
+  /* physical safe-area insets, read by JS through #stage padding probes */
+  --pad-t: 0px; --pad-r: 0px; --pad-b: 0px; --pad-l: 0px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  overflow: hidden;
+  overscroll-behavior: none;
+  /* no text selection, no long-press callout, no grey tap flash, no double-tap zoom / scroll */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+  -webkit-text-size-adjust: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Helvetica Neue", sans-serif;
+  color: var(--ink);
+}
+
+/* Probe used by layout.js to read env(safe-area-inset-*) in physical portrait coordinates. */
+#sa-probe {
+  position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; pointer-events: none;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+           env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+
+/* ---------- stage (the rotated content frame) ---------- */
+
+#stage {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: var(--vw);
+  height: var(--vh);
+  transform: translate(-50%, -50%) rotate(0deg);
+  transition: transform 700ms var(--ease-in-out);
+  will-change: transform;
+  overflow: hidden;
+  /* the content-frame safe-area padding (layout.js remaps physical insets per orientation) */
+  padding: var(--pad-t) var(--pad-r) var(--pad-b) var(--pad-l);
+  --ink: #f1e6d0;
+  color: var(--ink);
+}
+#stage.o-landscape_left  { width: var(--vh); height: var(--vw); transform: translate(-50%, -50%) rotate(90deg); }
+#stage.o-landscape_right { width: var(--vh); height: var(--vw); transform: translate(-50%, -50%) rotate(-90deg); }
+#stage.no-anim { transition: none; }
+
+/* per-expression ink. Subtle shifts only: it sits on a desk all day. */
+#stage.x-happy     { --ink: #ffe2b0; }
+#stage.x-thinking  { --ink: #e3daf5; }
+#stage.x-listening { --ink: #cdefe2; }
+#stage.x-sleeping  { --ink: #b9ae9a; }
+#stage.x-surprised { --ink: #fff3dd; }
+#stage.x-alert     { --ink: #ffbf63; }
+#stage.x-sad       { --ink: #aec3e6; }
+
+/* ---------- face layers ---------- */
+
+#face-drift, #face-breath, #face-shift {
+  position: absolute;
+  inset: 0;
+  will-change: transform, opacity;
+}
+#face-drift {
+  /* ~±0.8% wander over 7 minutes. Imperceptible, but no eye pixel sits still all day. */
+  animation: drift 420s ease-in-out infinite alternate;
+  transition: opacity 1400ms ease;
+}
+#face-shift { transition: transform 600ms var(--ease-out); }
+#stage.has-cards #face-shift { transform: translateY(9%); }
+#stage.o-landscape_left.has-cards #face-shift,
+#stage.o-landscape_right.has-cards #face-shift { transform: translateX(-17%); }
+
+#face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  color: var(--ink);
+  transition: color 900ms ease;
+}
+#face .ink { fill: currentColor; }
+#face .mouth { fill: currentColor; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round; }
+#face .lid { fill: var(--bg); }
+#face .cheek { fill: #ff9d8a; }
+
+@keyframes drift {
+  0%   { transform: translate(-0.8%, -0.5%); }
+  33%  { transform: translate(0.6%, 0.7%); }
+  66%  { transform: translate(-0.4%, 0.8%); }
+  100% { transform: translate(0.8%, -0.6%); }
+}
+
+/* asleep: dim + slow breathing + floating z's */
+#stage.asleep #face-drift { opacity: 0.42; }
+#stage.asleep #face-breath { animation: breathe 5.2s ease-in-out infinite; }
+#stage.offline:not(.asleep) #face-drift { opacity: 0.6; }
+
+@keyframes breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50%      { transform: translateY(-0.6%) scale(1.022); }
+}
+
+#zzz {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0; height: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1200ms ease;
+}
+#stage.asleep #zzz { opacity: 1; }
+#zzz span {
+  position: absolute;
+  left: 92px;
+  top: -92px;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--ink);
+  opacity: 0;
+  animation: none;
+}
+#stage.asleep #zzz span { animation: zfloat 6s linear infinite; }
+#zzz span:nth-child(2) { animation-delay: 2s !important; font-size: 17px; }
+#zzz span:nth-child(3) { animation-delay: 4s !important; font-size: 13px; }
+@keyframes zfloat {
+  0%   { transform: translate(0, 0) rotate(-8deg); opacity: 0; }
+  15%  { opacity: 0.55; }
+  70%  { opacity: 0.35; }
+  100% { transform: translate(26px, -70px) rotate(10deg); opacity: 0; }
+}
+/* in landscape there is room to the right of the eyes */
+#stage.o-landscape_left #zzz span,
+#stage.o-landscape_right #zzz span { left: 150px; top: -70px; }
+
+/* ---------- notification cards ---------- */
+
+#cards {
+  position: absolute;
+  top: calc(var(--pad-t) + 10px);
+  left: 50%;
+  width: min(calc(100% - var(--pad-l) - var(--pad-r) - 24px), 440px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  transition: opacity 250ms ease;
+}
+#stage.o-landscape_left #cards,
+#stage.o-landscape_right #cards {
+  left: auto;
+  right: calc(var(--pad-r) + 14px);
+  top: calc(var(--pad-t) + 14px);
+  width: min(42%, 380px);
+  transform: none;
+}
+#stage.rotating #cards { opacity: 0; }
+
+.card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+  align-items: start;
+  padding: 12px 14px 13px;
+  border-radius: 18px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-line);
+  color: #ece6dc;
+  overflow: hidden;
+  pointer-events: auto;
+  transform-origin: 50% 0;
+  animation: card-in 380ms var(--ease-out) both;
+  will-change: transform, opacity;
+}
+.card.leaving { animation: card-out 220ms ease-in both; pointer-events: none; }
+.card:nth-child(2) { opacity: 0.82; }
+.card:nth-child(3) { opacity: 0.62; }
+
+.card .icon {
+  width: 30px; height: 30px;
+  border-radius: 9px;
+  display: grid; place-items: center;
+  font-size: 18px;
+  line-height: 1;
+  background: rgba(255, 255, 255, 0.05);
+}
+.card .icon:empty::before {   /* no emoji: a small ink dot */
+  content: "";
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--ink);
+}
+.card .meta { min-width: 0; }
+.card .source {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(236, 230, 220, 0.45);
+  margin-bottom: 2px;
+}
+.card .title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card .body {
+  margin-top: 2px;
+  font-size: 13.5px;
+  line-height: 1.32;
+  color: rgba(236, 230, 220, 0.66);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.card .body:empty { display: none; }
+
+/* ttl bar: one compositor animation per card */
+.card .ttl {
+  position: absolute;
+  left: 14px; right: 14px; bottom: 5px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.14;
+  transform-origin: 0 50%;
+  animation: ttl linear forwards;
+  animation-duration: var(--ttl, 12s);
+}
+@keyframes ttl { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+.card.p-low { background: #0a0a0b; }
+.card.p-low .title { font-weight: 500; color: rgba(236, 230, 220, 0.8); }
+.card.p-normal .source { color: color-mix(in srgb, var(--ink) 70%, transparent); }
+.card.p-high {
+  border-color: rgba(255, 178, 74, 0.45);
+  background: #140f08;
+}
+.card.p-high .source { color: var(--amber); }
+.card.p-high .ttl { color: var(--amber); opacity: 0.35; }
+.card.p-high::after {          /* one soft pulse when it arrives */
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--amber), 0 0 24px rgba(255, 178, 74, 0.35);
+  opacity: 0;
+  animation: pulse 1600ms ease-out 2;
+  pointer-events: none;
+}
+@keyframes pulse { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
+
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(-14px) scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes card-out {
+  to { opacity: 0; transform: translateY(-8px) scale(0.96); }
+}
+
+/* ---------- status line + offline dot ---------- */
+
+#status {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--pad-b) + 14px);
+  transform: translateX(-50%);
+  max-width: 80%;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transition: opacity 600ms ease;
+  pointer-events: none;
+}
+#status.show { opacity: 1; }
+
+#conn {
+  position: absolute;
+  left: calc(var(--pad-l) + 14px);
+  bottom: calc(var(--pad-b) + 12px);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.4);
+  transition: opacity 500ms ease;
+  pointer-events: none;
+}
+#conn i {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #d3684f;
+}
+#conn.demo i { background: #6f9f86; }
+#conn.hidden { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  #face-drift { animation-duration: 900s; }
+  .card { animation-duration: 1ms; }
+}

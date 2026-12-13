@@ -67,6 +67,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.arm:
         log.warning("--arm: the REAL arm will move. Support the arm before power-on; "
                     "stop the so101-follower MCP server first (one owner of the serial port).")
+        answer = input("REAL ARM with the phone. Is Ishaan supporting the arm for power-on? Type 'yes': ")
+        if answer.strip().lower() != "yes":
+            log.error("aborted: no confirmation")
+            return 2
     try:
         motion, desc = load_motion_controller(arm=args.arm)
     except Exception as exc:  # noqa: BLE001

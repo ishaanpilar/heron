@@ -106,6 +106,10 @@ class StubMotionController:
         self._record("idle", bool(enabled))
         self.idle_enabled = bool(enabled)
 
+    def clear_fault(self) -> None:
+        self._record("clear_fault")
+        self.fault = None
+
     def stop(self) -> None:
         self._record("stop")
 

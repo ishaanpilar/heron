@@ -6,7 +6,6 @@ can never be driven to "open gripper".
 """
 from __future__ import annotations
 
-import math
 import time
 
 from . import config as C
@@ -78,11 +77,8 @@ class SimArm:
         self.target.update(targets)
 
     def health(self) -> dict:
-        p = self.present
-        # Rough gravity load: worst when the forearm is level (see tools/payload_budget.py).
-        forearm = abs(math.cos(math.radians(p["elbow_flex"] + p["shoulder_lift"])))
-        load = {"shoulder_lift": 30 + 50 * forearm, "elbow_flex": 30 + 50 * forearm, "wrist_flex": 35.0}
-        return {"temps": {j: 30 for j in C.LOAD_BEARING}, "loads": load}
+        # Flat, plausible numbers. The real loads come from the servos; the watchdog is tested with fakes.
+        return {"temps": {j: 30 for j in C.LOAD_BEARING}, "loads": {j: 40.0 for j in C.LOAD_BEARING}}
 
 
 class RealArm:

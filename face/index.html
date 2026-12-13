@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- viewport-fit=cover lets the black background run under the Dynamic Island and home indicator.
+       user-scalable=no + maximum-scale=1 stop pinch / double-tap zoom (iOS also needs the touch-action CSS). -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Face</title>
+
+  <!-- Full-screen Home Screen web app on iOS -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Face">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- #stage is the content frame. Orientation rotates only #stage (see js/layout.js). -->
+  <div id="stage" class="o-portrait">
+    <div id="face-drift">           <!-- very slow drift against OLED burn-in (CSS animation) -->
+      <div id="face-breath">        <!-- slow breathing while asleep (CSS animation) -->
+        <div id="face-shift">       <!-- moves the face down while cards are shown -->
+          <svg id="face" xmlns="http://www.w3.org/2000/svg" viewBox="-200 -435 400 870"
+               preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
+        </div>
+      </div>
+    </div>
+    <div id="zzz" aria-hidden="true"><span>z</span><span>z</span><span>z</span></div>
+    <div id="cards" aria-live="polite"></div>
+    <div id="status" aria-live="polite"></div>
+    <div id="conn" class="hidden" aria-live="polite"><i></i><span>offline</span></div>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
