@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "so101-follower": {
+      "command": "/Users/ishaanpilar/Root/Lerobot experiments/.venv/bin/python",
+      "args": ["/Users/ishaanpilar/Root/Lerobot experiments/follower_mcp.py"]
+    }
+  }
+}
