@@ -113,14 +113,17 @@ class RealArm:
                 past[joint] = ticks * 360 / 4095
         return past
 
-    def read_unpowered(self) -> dict:
+    def read_unpowered_raw(self) -> dict:
+        """LeRobot-normalised positions (deg, gripper %), torque untouched."""
         bus = self.robot.bus
         bus.connect(handshake=False)
         try:
-            pos = bus.sync_read("Present_Position", num_retry=2)
+            return bus.sync_read("Present_Position", num_retry=2)
         finally:
             bus.disconnect(disable_torque=False)
-        return self._from_lerobot(pos)
+
+    def read_unpowered(self) -> dict:
+        return self._from_lerobot(self.read_unpowered_raw())
 
     def connect(self):
         if past := self.out_of_range():

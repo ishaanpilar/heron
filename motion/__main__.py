@@ -49,7 +49,7 @@ def main():
     d.add_argument("action", choices=ACTIONS)
     sub.add_parser("status")
     t = sub.add_parser("teach")
-    t.add_argument("pose", choices=["home", "sleep", "portrait_roll"])
+    t.add_argument("pose", choices=["tilt_zero", "home", "sleep", "portrait_roll"])
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     real = a.arm and not a.dry_run
@@ -59,10 +59,31 @@ def main():
             sys.exit("teach reads the real arm: use --arm")
         from .arm import RealArm
         arm = RealArm()
+        poses = C.load_poses()
+        if a.pose == "tilt_zero":
+            def pct():
+                input()
+                return float(arm.read_unpowered_raw()["gripper"])
+            print("Torque stays OFF. Hold the head LEVEL (charger face square to the wrist), then press Enter.")
+            zero = pct()
+            print("Now tip the phone's face UP by ~15 deg (by hand), then press Enter.")
+            up = pct() - zero
+            print("Back to level, then move the head ~15 deg the way the OLD JAW OPENED, then press Enter.")
+            opened = pct() - zero
+            if abs(up) < 3 or abs(opened) < 3:
+                sys.exit(f"moves too small to read (up {up:+.1f} %, open {opened:+.1f} %): try again, bigger")
+            poses["_tilt"] = {"zero_pct": round(zero, 1), "sign": 1 if up > 0 else -1,
+                              "q_sign": 1 if opened > 0 else -1, "verified": True,
+                              "note": f"taught {time.strftime('%Y-%m-%d')}"}
+            C.save_poses(poses)
+            print(json.dumps(poses["_tilt"]))
+            print("Now (re)teach home and sleep: their tilt values depend on this zero.")
+            return
+        if "_tilt" not in poses:
+            sys.exit("teach tilt_zero first: home/sleep store tilt relative to it")
         print("Torque stays OFF. Hold the arm (with the phone) in the pose, then press Enter.")
         input()
         joints = arm.read_unpowered()
-        poses = C.load_poses()
         if a.pose == "portrait_roll":
             poses["_orientation"]["portrait_roll"] = round(joints["wrist_roll"], 1)
             poses["_orientation"]["verified"] = True

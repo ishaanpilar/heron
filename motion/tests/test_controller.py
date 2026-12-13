@@ -122,6 +122,7 @@ def test_stall_detected():
 
 def test_landscape_look_at_never_moves_tilt(monkeypatch):
     monkeypatch.setattr(C, "TILT_SIGN", 1)
+    monkeypatch.setattr(C, "TILT_Q_SIGN", 1)
     m = MotionController(dry_run=True, watchdog=False)
     try:
         m.wake()
@@ -137,3 +138,13 @@ def test_landscape_look_at_never_moves_tilt(monkeypatch):
         assert abs(m.target["tilt"] - 10) < 0.5
     finally:
         m.close()
+
+
+def test_tilt_limits_follow_taught_signs(monkeypatch):
+    monkeypatch.setattr(C, "TILT_SIGN", None)
+    assert C.tilt_limits() == (-8.0, 8.0)
+    monkeypatch.setattr(C, "TILT_SIGN", 1)
+    monkeypatch.setattr(C, "TILT_Q_SIGN", 1)
+    lo, hi = C.tilt_limits()
+    monkeypatch.setattr(C, "TILT_Q_SIGN", -1)
+    assert C.tilt_limits() == (-hi, -lo)  # flipped mapping flips the asymmetric CAD range

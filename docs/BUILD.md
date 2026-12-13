@@ -40,13 +40,15 @@ the version the arm worked with on 9 Nov.
 
 1. Read the arm unpowered: `.venv/bin/python -m motion --arm status`. Check that nothing is past its range.
    shoulder_lift rests ~8–9° past max, so lift it first.
-2. **Teach the poses by hand** (torque stays off; hold the arm in the pose, press Enter):
+2. **Teach tilt first** (torque off): `python -m motion --arm teach tilt_zero`. It asks you to hold the head
+   level, tip the face up, then move it the way the old jaw opened, and stores the zero and both signs in
+   `motion/poses.json`. Until this is done, tilt is clamped to ±8°. Powered tilt is also capped at ±30° until
+   you've watched a full sweep: the CAD check doesn't model the forearm or the table.
+3. **Teach the poses by hand** (torque stays off; hold the arm in the pose, press Enter):
    - `python -m motion --arm teach home`: tower pose, upper arm and forearm close to vertical, phone facing you.
      The more vertical, the less load.
    - `python -m motion --arm teach portrait_roll`: at home, roll the phone upright.
    - `python -m motion --arm teach sleep`: fold it, **checking the phone clears the base and the table**.
-3. Tilt: in `motion/config.py`, set `TILT_ZERO_PCT` (the gripper % with the charger face level). Then set
-   `TILT_SIGN` after one small supervised tilt move. Until `TILT_SIGN` is set, tilt is clamped to ±8°.
 4. Small moves: `python -m motion --arm do nod`, then `attention`, then `landscape_left` / `portrait`.
 5. Landscape direction: `do landscape_left` must turn the phone 90° **counter-clockwise as you see it**, with
    its top edge (Dynamic Island) pointing to your left (face app convention, `face/js/layout.js`). If it goes

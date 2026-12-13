@@ -48,7 +48,10 @@ class MotionController:
         self.on_fault = on_fault or (lambda reason: None)
         self.on_event = on_event or (lambda kind, data: None)
         self.poses = C.load_poses()
-        self.portrait_roll = self.poses["_orientation"]["portrait_roll"]
+        orient = self.poses["_orientation"]
+        # Until portrait is taught, "upright" is whatever roll the home pose has.
+        self.portrait_roll = orient["portrait_roll"] if orient.get("verified") else \
+            self.poses["home"]["joints"]["wrist_roll"]
         self.orientation = "portrait"
         self.sleeping = True
         self.pose_name = "sleep"
@@ -196,8 +199,8 @@ class MotionController:
             self.on_event("refused", {"pose": name, "reason": msg})
             return
         joints = dict(self.poses[name]["joints"])
-        if name != "sleep":
-            joints["wrist_roll"] = joints["wrist_roll"] + self._orientation_offset()
+        if name != "sleep":  # same roll reference as set_orientation, so wake lands upright
+            joints["wrist_roll"] = self.portrait_roll + self._orientation_offset()
         self._submit(Move([joints], name=label, priority=priority))
         self.pose_name = name
 
