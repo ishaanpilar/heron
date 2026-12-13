@@ -57,10 +57,12 @@ BORE_PROFILE = [            # (r, z) of the charger cavity, z from the flat face
 R_OUT = 34.97               # collar OD/2, 1.5 mm chamfers top and bottom
 NOTCH_R = (29.0, 47.0)      # cable cradle runs from the bore toward +x (the arm side) out through the flange end
 NOTCH_W, NOTCH_FLOOR = 8.0, 2.5
-# USB-C plug passage under the cross-web: the cable's far end (the plug) has to thread through once.
-# Typical USB-C overmold is ~12-13 x 6.5-7.5 mm; this opening clears 15 x 8.5.
+# His cradle section (measured from the 3MF): flat floor 2 mm wide at z 2.5, R3 arcs up to 8 mm wide at z 5.5,
+# then straight walls to the top. Kept exactly, over the whole length, so the strain relief sits as in his mount.
+NOTCH_ARC = (1.0, 5.5, 3.0)  # arc centres (+-1, 5.5), radius 3
+# USB-C plug passage through the cross-web, ABOVE the cradle (floor = flange top), so the cradle under it
+# stays his exact U. Typical USB-C overmold is ~12-13 x 6.5-7.5 mm; this opening clears 15 x 8.5.
 PLUG_W, PLUG_H = 15.0, 8.5
-PLUG_X0 = 31.0             # the opening starts as a 3 mm pocket before the web, so the plug can be angled in
 
 # ---- body ----
 FLANGE_X = 46.0             # flange reaches out to x = 46 on the +x side
@@ -70,7 +72,7 @@ CHARGER_KEEP_R = 28.0       # behind the lip the charger's back needs r < 27.5: 
 CHARGER_KEEP_H = 6.5        # ... for this height above the collar back
 GUSSET = 4.0
 WEB_X = (34.0, 42.0)
-WEB_TOP = -43.0
+WEB_TOP = -39.0
 BOSS_HALF = 10.3            # square boss around the axis (+-10.3), corners chamfered 3 mm
 
 
@@ -124,16 +126,17 @@ def collar_and_flange():
 def cable_cuts():
     """The cable route, cut after the plates/web are added: his U-cradle (open on top, toward the arm)
     from the bore out through the flange end, and a plug-sized opening under the cross-web."""
-    r = NOTCH_W / 2
-    u = [(-r, H + 1)] + [(-r * math.cos(t), NOTCH_FLOOR + r - r * math.sin(t) * 0.75)
-                         for t in np.linspace(0, math.pi, 13)] + [(r, H + 1)]
+    yc, zc, rr = NOTCH_ARC
+    left = [(-yc - rr * math.cos(t), zc - rr * math.sin(t)) for t in np.linspace(0, math.pi / 2, 10)]
+    right = [(yc + rr * math.sin(t), zc - rr * math.cos(t)) for t in np.linspace(0, math.pi / 2, 10)]
+    u = [(-NOTCH_W / 2, H + 1)] + left + right + [(NOTCH_W / 2, H + 1)]
     cradle = yz_prism([(y, ZF + z) for y, z in u], NOTCH_R[0], NOTCH_R[1])
-    # Plug opening (YZ): flat floor at the cradle floor, vertical sides PLUG_H high, then a 45 deg roof up
-    # to a 4 mm flat (a 4 mm bridge prints clean; nothing else in it faces down).
-    w, zf = PLUG_W / 2, ZF + NOTCH_FLOOR
+    # Plug opening (YZ) through the web: floor at the flange top, vertical sides PLUG_H high, then a 45 deg
+    # roof up to a 4 mm flat (a 4 mm bridge prints clean; nothing else in it faces down).
+    w, zf = PLUG_W / 2, ZF + H
     zs = zf + PLUG_H
     arch = [(-w, zf), (w, zf), (w, zs), (2.0, zs + w - 2.0), (-2.0, zs + w - 2.0), (-w, zs)]
-    opening = yz_prism(arch, PLUG_X0, FLANGE_X + 1.0)
+    opening = yz_prism(arch, WEB_X[0] - 1.0, WEB_X[1] + 1.0)
     return [cradle, opening]
 
 
@@ -248,8 +251,8 @@ def overhang_report(mesh: trimesh.Trimesh):
     small_holes = np.zeros(len(c), bool)
     for hx, hz, rr in centres:
         small_holes |= (np.abs(c[:, 1]) > 16) & (np.hypot(c[:, 0] - hx, c[:, 2] - hz) < rr)
-    top = ZF + NOTCH_FLOOR + PLUG_H + PLUG_W / 2 - 2.0
-    bridge = (n[:, 2] < -0.99) & (np.abs(c[:, 2] - top) < 0.05) & (np.abs(c[:, 1]) <= 2.01) & (c[:, 0] > PLUG_X0 - 0.1)
+    top = ZF + H + PLUG_H + PLUG_W / 2 - 2.0
+    bridge = (n[:, 2] < -0.99) & (np.abs(c[:, 2] - top) < 0.05) & (np.abs(c[:, 1]) <= 2.01) & (c[:, 0] > WEB_X[0] - 1.1)
     bad = down & above_bed & ~his_lip & ~small_holes & ~bridge
     return (float(a[bad].sum()), float(a[down & above_bed & his_lip].sum()),
             float(a[down & above_bed & small_holes].sum()), float(a[bridge].sum()))
@@ -288,7 +291,7 @@ def payload_envelope():
     charger.apply_translation([0, 0, zb + 3.0])
     ph = v1.PHONE
     phone = v1.box([-ph["long"] / 2, -ph["short"] / 2, zf - ph["thick"]], [ph["long"] / 2, ph["short"] / 2, zf])
-    zc = ZF + NOTCH_FLOOR + 2.5
+    zc = ZF + NOTCH_FLOOR + 2.5   # cable centre in the cradle
     cable = trimesh.creation.cylinder(radius=2.5, height=FLANGE_X + 20 - NOTCH_R[0], sections=32)
     cable.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0]))
     cable.apply_translation([(NOTCH_R[0] + FLANGE_X + 20) / 2, 0, zc])
@@ -330,8 +333,8 @@ def main():
           f"opening {bridge:.1f} mm2: print fine unsupported)")
     # Can the USB-C plug thread through? Push plug-sized blocks along the whole cable route.
     for pw, ph in ((12.5, 7.0), (14.5, 8.0)):
-        zf = ZF + NOTCH_FLOOR + 0.1
-        blk = v1.box([PLUG_X0 + 0.1, -pw / 2, zf], [FLANGE_X + 5, pw / 2, zf + ph])
+        zf = ZF + H + 0.1
+        blk = v1.box([WEB_X[0] - 5, -pw / 2, zf], [FLANGE_X + 5, pw / 2, zf + ph])
         hit = trimesh.boolean.intersection([mesh, blk], engine="manifold").volume
         print(f"  USB-C plug {pw} x {ph} mm through the opening under the web: "
               f"{'passes' if hit < 0.5 else f'BLOCKED ({hit:.1f} mm3)'}")

@@ -12,8 +12,10 @@ Design for printing (checked by `cad/head_v2.py` on every build):
   your own collar lip, and a 4 mm bridge on top of the USB-C opening (all bridge fine). The check reports
   **0 mm²** needing support.
 - **Cable route:** your cradle now points toward the arm (+x), not out the side. The collar is round all the way
-  round and the cable is hidden behind the phone. It leaves through an opening under the cross-web that clears a
-  **15 × 8.5 mm** USB-C plug; the check pushes a 14.5 × 8 mm block through it. Measure your plug's overmold: if
+  round and the cable is hidden behind the phone. The cradle is your exact U from the 3MF (2 mm flat floor at
+  2.5 mm, R3 sides, 8 mm wide; it matches within 0.05 mm), open on top and at the end, over its whole length.
+  Above it, the cross-web has an opening that clears a **15 × 8.5 mm** USB-C plug; the check pushes a
+  14.5 × 8 mm block through it. Measure your plug's overmold: if
   it's bigger than that, tell me and I'll widen it.
 - **Chamfers, not fillets:** 45° chamfers on the edges and 45° gussets where plates meet the flange, so no
   sharp inside corner starts a fatigue crack.
@@ -44,9 +46,8 @@ Regenerate:
 3. Screw the head's two plates to motor 6's horn (+ side) and rear idler horn with the jaw's original screws.
    The 4-hole pattern is turned 40° from the old jaw, so tilt zero sits mid-range.
 4. Press the Ambrane charger in from the flat magnetic side, as in your monitor mount: face flush, strain relief
-   in the cradle at the back. **Before pressing the charger in,** thread the USB-C plug through: angle it down into
-   the wide pocket in front of the cross-web, push it under the web and out the end of the flange between the two
-   plates. Then seat the charger and lay the cable flat in the cradle. Take it up the arm from there, and leave a
+   in the cradle at the back. **Before pressing the charger in,** thread the USB-C plug through the opening in the
+   cross-web (it sits on the flange top, between the two plates) and out toward the arm. Then seat the charger and lay the cable flat in the cradle. Take it up the arm from there, and leave a
    loose service loop at the wrist: enough for ±100° of wrist_roll and the head's tilt.
 5. The charger needs its own USB-C PD supply. Never power it from the 5 V servo supply.
 6. **Phone placement rule:** in portrait, motor 6's axis runs ACROSS the phone (left-right), so motor 6 nods
