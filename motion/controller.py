@@ -95,15 +95,32 @@ class MotionController:
         self._enqueue_pose("home")
         self.sleeping = False
 
+    def readiness(self) -> dict:
+        """What the real arm may do yet. Both moves below send ABSOLUTE targets built from `home` /
+        `portrait_roll`, so on the real arm they need those taught first (dry-run: always True)."""
+        return {"real": not self.dry_run, "home": self._pose_allowed("home"),
+                "sleep": self._pose_allowed("sleep"),
+                "orientation": self.dry_run or bool(self.poses["_orientation"].get("verified"))}
+
+    def _refuse(self, what: str, needs: str) -> None:
+        msg = f"{what} refused on the real arm: teach {needs} first (python -m motion --arm teach {needs})"
+        log.error(msg)
+        self.on_event("refused", {"action": what, "reason": msg})
+
     def set_orientation(self, value: str):
         offsets = {"portrait": 0.0, "landscape_left": 90.0, "landscape_right": -90.0}
         if value not in offsets:
             raise ValueError(f"orientation must be one of {list(offsets)}")
+        ready = self.readiness()
+        if not (ready["home"] and ready["orientation"]):
+            return self._refuse("set_orientation", "portrait_roll" if ready["home"] else "home")
         self.orientation = value
         self._submit(Move([{"wrist_roll": self.portrait_roll + offsets[value]}], name=f"orient:{value}"))
         self.on_event("orientation", {"value": value})
 
     def look_at(self, yaw_deg: float, pitch_deg: float):
+        if not self._pose_allowed("home"):
+            return self._refuse("look_at", "home")
         h = self.poses["home"]["joints"]
         yaw = max(-40.0, min(40.0, yaw_deg))
         pitch = max(-20.0, min(20.0, pitch_deg))

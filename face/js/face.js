@@ -219,7 +219,15 @@ export class Face {
     this.kick();
   }
 
-  stopSpeaking() { this.speech = null; this.kick(); }
+  stopSpeaking() { this.speech = null; this.live = null; this.kick(); }
+
+  // live mouth level from the hub while real audio plays (hub → face `mouth {level}`, ~25/s).
+  // Smoothed toward the target; closes by itself if no level arrives for 0.2 s.
+  mouthLevel(level) {
+    const now = performance.now() / 1000;
+    this.live = { target: clamp(Number(level) || 0, 0, 1), t: now, v: this.live ? this.live.v : 0 };
+    this.kick();
+  }
 
   // ---------- automatic behaviour ----------
 
@@ -300,7 +308,18 @@ export class Face {
     return u < 0.35 ? Math.sin((u / 0.35) * Math.PI / 2) : Math.cos(((u - 0.35) / 0.65) * Math.PI / 2);
   }
 
+  liveAmount(t) {
+    const L = this.live;
+    if (!L) return 0;
+    const target = (t - L.t > 0.2) ? 0 : L.target;
+    L.v += (target - L.v) * 0.45;              // per frame: quick but not jittery
+    if (target === 0 && L.v < 0.01) { this.live = null; return 0; }
+    return L.v;
+  }
+
   speechAmount(t) {
+    const live = this.liveAmount(t);
+    if (live > 0 || this.live) return live;
     if (!this.speech) return 0;
     const s = (t - this.speech.t0);
     if (s >= this.speech.end) { this.speech = null; return 0; }
@@ -356,6 +375,6 @@ export class Face {
     this.set(this.mouth, 'd', d);
     this.set(this.mouthG, 'transform', `translate(${r2(p.mx + p.gx * 14)} ${r2(MOUTH_Y - p.gy * 10)})`);
 
-    return !!this.blink || !!this.speech;
+    return !!this.blink || !!this.speech || !!this.live;
   }
 }

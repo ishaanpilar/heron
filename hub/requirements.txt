@@ -1,5 +1,12 @@
 # Hub runtime
 aiohttp>=3.9
+# Voice (python -m hub --voice)
+anthropic>=2.20
+openai>=3.68
+sounddevice>=0.5
+webrtcvad-wheels>=2.0
+# Face tracking (--track). Install mediapipe WITHOUT deps, or it replaces lerobot's opencv-python-headless:
+#   uv pip install -p .venv/bin/python --no-deps mediapipe && uv pip install -p .venv/bin/python absl-py flatbuffers
 # Tests
 pytest>=8
 pytest-aiohttp>=1.0

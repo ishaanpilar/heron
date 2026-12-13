@@ -119,6 +119,11 @@ function handle(msg) {
       face.speak(msg.text);
       break;
 
+    case 'mouth':
+      // real audio playing on the Mac (PROTOCOL.md "Proposed: voice")
+      face.mouthLevel(msg.level);
+      break;
+
     case 'pong':
       break;
 

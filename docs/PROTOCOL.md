@@ -141,3 +141,35 @@ should be changed. Details are in face/README.md.
    8, then 10 s, with jitter.
 8. **Static serving.** The hub should serve `face/` with `Cache-Control: no-cache`, because iOS Home
    Screen apps cache hard. `.js` must be served as `text/javascript`, because the app uses ES modules.
+
+## Proposed: voice (phase 4, 2026-12-13, not yet agreed)
+
+Ishaan decided on 2026-12-13 that **all audio runs on the Mac**. The Mac's mic listens and its speakers talk.
+The phone only shows the face, so this needs no HTTPS and no iOS audio permission. The hub runs it in-process
+(`hub/voice/`, started with `python -m hub --voice`).
+
+```
+Mac mic → VAD (webrtcvad) → utterance ─┬─ idle: local whisper.cpp → wake word ("<name>")? ──┐
+                                       └─ listening: ─────────────────────────────────────┴→ OpenAI STT (gpt-transcribe)
+   → Claude (streaming, tools: face / gesture / orientation / look / sleep / show_card)
+   → sentences → OpenAI TTS (pcm 24 kHz) → Mac speakers   (mic ignored while speaking: half-duplex)
+                                         └→ mouth levels → face
+```
+
+1. **States.** `idle` (waiting for the wake word) → `listening` → `thinking` → `speaking` → `listening`
+   again for `FOLLOW_UP_S` (default 8 s, no wake word needed) → `idle`. The face shows `listening` and
+   `thinking`. While `speaking` the face keeps whatever expression the brain chose.
+2. **Wake.** The wake word is the bot's name (`BOT_NAME` in `.env`). "Juno, turn sideways" runs at once.
+   "Juno" on its own opens the listening window.
+3. **Tap on the face** (no `card_id`) wakes the arm if needed and opens the listening window, instead of
+   `happy` + `nod(1)`, when voice is on. A tap while speaking stops the speech. Without `--voice` a tap does
+   what "Default behaviour" says.
+4. **New hub → face message `mouth {level}`** (0..1, about 25 per second while audio plays). The face drives
+   the mouth from it and closes the mouth on its own if no `mouth` arrives for 0.2 s. `speak {text}` stays
+   for scripted lines without audio.
+5. **New HTTP `POST /chat`** `{text}` → 202 (token required). It runs the text as if spoken: brain, then
+   voice. It is for testing and iOS Shortcuts.
+6. **Brain tools never get raw joints.** They call `Behaviour`, so the fault latch applies (no motion while
+   a fault is latched; the tool result says so). Face and orientation stay in step.
+7. **Quiet hours** (`QUIET_HOURS=23:00-08:00` in `.env`): notifications show their card but don't wake or
+   move the arm. Voice still answers if spoken to.

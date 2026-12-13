@@ -45,6 +45,21 @@ def _float_env(name: str, default: float) -> float:
         return default
 
 
+def parse_quiet_hours(raw: str | None) -> tuple[int, int] | None:
+    """"23:00-08:00" -> (1380, 480) minutes of the day; empty/invalid -> None."""
+    if not raw or "-" not in raw:
+        return None
+    try:
+        a, b = (part.strip() for part in raw.split("-", 1))
+        ah, am = (int(x) for x in a.split(":"))
+        bh, bm = (int(x) for x in b.split(":"))
+    except ValueError:
+        return None
+    if not (0 <= ah < 24 and 0 <= bh < 24 and 0 <= am < 60 and 0 <= bm < 60):
+        return None
+    return ah * 60 + am, bh * 60 + bm
+
+
 @dataclass
 class HubConfig:
     token: str
@@ -54,6 +69,7 @@ class HubConfig:
     face_dir: Path = field(default_factory=lambda: ROOT / "face")
     certs_dir: Path = field(default_factory=lambda: ROOT / "certs")
     token_generated: bool = False
+    quiet_hours: tuple[int, int] | None = None
 
     @classmethod
     def from_env(cls) -> "HubConfig":
@@ -68,4 +84,5 @@ class HubConfig:
             idle_sleep_s=_float_env("IDLE_SLEEP_S", 600.0),
             fault_poll_s=_float_env("FAULT_POLL_S", 1.0),
             token_generated=generated,
+            quiet_hours=parse_quiet_hours(os.environ.get("QUIET_HOURS")),
         )

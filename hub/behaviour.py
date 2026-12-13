@@ -33,6 +33,7 @@ class Behaviour:
         idle_sleep_s: float = 600.0,
         fault_poll_s: float = 1.0,
         happy_hold_s: float = 3.0,
+        quiet_hours: tuple[int, int] | None = None,
     ) -> None:
         self.state = state
         self.motion = motion
@@ -47,6 +48,11 @@ class Behaviour:
         # Explicit /motion calls still go through (debug / recovery).
         self.fault_active: bool = False
         self._bg: set[asyncio.Task] = set()
+        # (start_minute, end_minute) of the day; notifications don't move the arm inside it
+        self.quiet_hours = quiet_hours
+        # Set by the server when voice is on (hub/voice/session.py VoiceSession)
+        self.voice: Any = None
+        self.voice_mode: str = "idle"
         state.card_removed_listeners.append(self._on_card_removed)
 
     # -- lifecycle -------------------------------------------------------------
@@ -96,8 +102,18 @@ class Behaviour:
             return "sad"
         return "sleeping" if self.state.sleeping else "neutral"
 
+    def _readiness(self) -> dict[str, bool]:
+        try:
+            return dict(self.motion.readiness())
+        except Exception:  # noqa: BLE001 - an older controller: assume dry-run rules
+            return {"real": False, "home": True, "sleep": True, "orientation": True}
+
     async def _wake_if_asleep(self) -> None:
         if self.state.sleeping and not self.fault_active:
+            if not self._readiness().get("home", True):
+                # Real arm, home not taught: MotionController refuses wake(), so don't pretend it rose.
+                log.info("not waking the arm: its home pose isn't taught yet")
+                return
             self._motion("wake")
             await self.state.set_sleeping(False)
 
@@ -142,6 +158,8 @@ class Behaviour:
     ) -> Card:
         self.touch()
         gesture = gesture or "attention"
+        if self.in_quiet_hours():
+            gesture = "none"  # card only: don't wake or move the arm at night
         if gesture != "none":
             await self._wake_if_asleep()
         card = await self.state.add_card(
@@ -166,6 +184,11 @@ class Behaviour:
         self.touch()
         if card_id:
             await self.state.dismiss(card_id)
+            return
+        if self.voice is not None:
+            # Voice on: a tap means "listen to me" (or "stop talking"). Wakes the arm unless faulted.
+            await self._wake_if_asleep()
+            await self.voice.on_tap()
             return
         if self.fault_active:
             return  # stay sad and still until the fault clears
@@ -262,3 +285,117 @@ class Behaviour:
             self._motion("sleep")
         await self.state.set_face("sad")
         await self.state.set_sleeping(True, f"arm fault: {fault}")
+
+    # -- quiet hours ---------------------------------------------------------------------
+    def in_quiet_hours(self, now: "datetime | None" = None) -> bool:
+        if not self.quiet_hours:
+            return False
+        from datetime import datetime
+        now = now or datetime.now()
+        m = now.hour * 60 + now.minute
+        start, end = self.quiet_hours
+        return start <= m < end if start <= end else (m >= start or m < end)
+
+    # -- voice (hub/voice) ---------------------------------------------------------------
+    async def voice_state(self, mode: str) -> None:
+        """VoiceSession tells us idle | listening | thinking | speaking. Talking counts as activity."""
+        prev, self.voice_mode = self.voice_mode, mode
+        self.touch()
+        if mode == "listening":
+            # No wake here: listening after "goodnight" must not unfold the arm. The wake word and
+            # taps wake it (on_wake_word / on_tap).
+            self._cancel_happy()
+            if self.state.expression != "listening" and not self.fault_active:
+                await self.state.set_face("listening")
+        elif mode == "thinking":
+            self._cancel_happy()
+            if not self.fault_active:
+                await self.state.set_face("thinking")
+        elif mode == "speaking":
+            # The brain sets its own face with set_face; just leave "thinking"/"listening".
+            if self.state.expression in ("thinking", "listening") and not self.fault_active:
+                await self.state.set_face("neutral")
+        elif mode == "idle" and prev != "idle":
+            if self.state.expression in ("listening", "thinking") or self.fault_active:
+                await self.state.set_face(self._rest_face())
+
+    async def on_wake_word(self) -> None:
+        """Ishaan said the bot's name: rise if folded (unless faulted or not yet taught)."""
+        self.touch()
+        await self._wake_if_asleep()
+
+    async def mouth(self, level: float) -> None:
+        await self.state.broadcast({"type": "mouth", "level": round(max(0.0, min(1.0, level)), 2)})
+
+    def voice_context(self) -> str:
+        bits = [f"phone {self.state.orientation}"]
+        if self.state.sleeping:
+            bits.append("arm folded asleep")
+        if self.fault_active:
+            bits.append(f"arm faulted: {self._last_fault}")
+        if self.state.cards:
+            bits.append(f"{len(self.state.cards)} card(s) on screen")
+        return ", ".join(bits)
+
+    LOOK_ANGLES = {"center": (0.0, 0.0), "left": (25.0, 0.0), "right": (-25.0, 0.0),
+                   "up": (0.0, 12.0), "down": (0.0, -10.0)}
+
+    async def body_act(self, name: str, args: dict[str, Any]) -> str:
+        """The brain's tools (hub/voice/brain.py). Named actions only; motion honours the fault latch."""
+        self.touch()
+        if name == "set_face":
+            self._cancel_happy()
+            await self.state.set_face(args["expression"])
+            return "ok"
+        if name == "show_card":
+            await self.state.add_card(source="voice", title=args["title"][:200], body=args["body"][:1000],
+                                      ttl_s=30.0, icon="💬")
+            return "shown for 30 s"
+        if self.fault_active:
+            return f"can't move: the arm is resting after a fault ({self._last_fault})"
+        if name == "go_to_sleep":
+            await self.go_to_sleep()
+            return "folding up to sleep"
+        ready = self._readiness()
+        if not ready.get("home", True):
+            return "can't move yet: my home pose hasn't been taught on the real arm"
+        if name == "set_orientation" and not ready.get("orientation", True):
+            return "can't rotate yet: my upright (portrait) position hasn't been taught on the real arm"
+        if self.state.sleeping:
+            self._motion("wake")
+            await self.state.set_sleeping(False)
+        if name == "gesture":
+            self._motion(args["name"], *([1] if args["name"] in ("nod", "shake") else []))
+            return "ok"
+        if name == "set_orientation":
+            self._motion("set_orientation", args["value"])
+            await self.state.set_orientation(args["value"])
+            return "rotating (takes a few seconds)"
+        if name == "look":
+            yaw, pitch = self.LOOK_ANGLES[args["direction"]]
+            self._motion("look_at", yaw, pitch)
+            return "ok"
+        raise ValueError(f"unknown action {name}")
+
+    # -- face tracking (hub/tracking, --track) ---------------------------------------------
+    track_yaw_sign: float = 1.0   # TRACK_YAW_SIGN: flip if the arm turns AWAY from Ishaan (unverified)
+    track_arm: bool = True
+
+    async def on_user_look(self, x: float, y: float, present: bool) -> None:
+        """Where Ishaan's face is in the Mac camera (-1..1, +x his right, +y up). The eyes always follow;
+        the arm follows only when it's awake, still, not faulted and its home pose is taught.
+        Doesn't count as activity: sitting there doesn't keep the arm from sleeping."""
+        if self.state.sleeping or self.state.expression == "sleeping":
+            return
+        look = {"x": round(x, 2), "y": round(y, 2)} if present else {"x": 0.0, "y": 0.0}
+        await self.state.set_face(self.state.expression, look)
+        if not (present and self.track_arm) or self.fault_active or self.voice_mode == "speaking":
+            return
+        if self.in_quiet_hours() or not self._readiness().get("home", True):
+            return
+        st = self._motion_status()
+        if st.get("moving") or st.get("queued"):
+            return  # never pile up look moves behind a gesture
+        from .tracking import to_look_angles
+        yaw, pitch = to_look_angles(x, y)
+        self._motion("look_at", self.track_yaw_sign * yaw, pitch)

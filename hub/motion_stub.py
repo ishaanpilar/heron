@@ -113,6 +113,9 @@ class StubMotionController:
     def stop(self) -> None:
         self._record("stop")
 
+    def readiness(self) -> dict[str, bool]:
+        return {"real": False, "home": True, "sleep": True, "orientation": True}
+
     def status(self) -> dict[str, Any]:
         return {
             "connected": False,

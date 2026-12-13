@@ -13,6 +13,7 @@ fails to build in dry-run) the hub uses `hub/motion_stub.py`, which only logs th
 | `state.py` | face, orientation, sleeping, cards (TTL expiry), clients, broadcast, sync after `hello` |
 | `behaviour.py` | the "Default behaviour" rules: notification → wake + card + face + `attention()`; tap → happy + `nod(1)`; idle → sleep; fault → sad + sleep |
 | `motion_stub.py` | dry-run MotionController stand-in + `load_motion_controller()` |
+| `voice/` | talking (`--voice`): Mac mic → VAD → wake word (local whisper.cpp) → OpenAI STT → Claude with body tools → OpenAI TTS → Mac speakers; `mouth` levels to the face |
 | `notify.py` | `python -m hub.notify` CLI (stdlib only) |
 | `sources/` | notification sources (Claude Code hook, iOS Shortcuts, ideas): see `sources/README.md` |
 | `tests/` | pytest suite (stub motion only, never the real arm) |
@@ -29,10 +30,33 @@ cp .env.example .env
 `.env` keys: `HUB_TOKEN` (required in practice; without it the hub makes a one-off token and prints it),
 `IDLE_SLEEP_S` (default 600), `FAULT_POLL_S` (default 1), `HUB_URL` (for `hub.notify` and the hooks).
 
-## Certificates (HTTPS is needed on the phone)
+## Voice (`--voice`)
 
-iOS Safari only gives Wake Lock (and later the mic) to secure pages, so the hub serves HTTPS/WSS
-on 8443 with a certificate from [mkcert](https://github.com/FiloSottile/mkcert).
+Decided 2026-12-13: **all audio is on the Mac**. Its mic listens and its speakers talk; the phone only shows the face.
+
+```bash
+# .env: ANTHROPIC_API_KEY (or run `ant auth login` once) and OPENAI_API_KEY. See .env.example for the rest.
+.venv/bin/python -m hub --voice            # dry-run arm, listening on the Mac mic
+.venv/bin/python -m hub --voice --no-mic   # no mic: talk with POST /chat {text} and taps
+```
+
+- Say **"Juno, …"** (`BOT_NAME`), or say "Juno" and wait for "Yes?", or tap the face. After each reply it keeps
+  listening for 8 s without the name.
+- A tap while it's talking stops it. While it talks the mic is ignored (the Mac would hear itself).
+- The wake word is checked **locally** (whisper.cpp, `~/.cache/whisper-cpp/ggml-base.bin`). Audio only goes to
+  OpenAI after the name is heard, or in the listening window.
+- The brain is `claude-opus-5-5` at low effort, with server-side refusal fallbacks on. Its tools are
+  set_face, gesture, set_orientation, look, go_to_sleep and show_card, all through `behaviour.py`. So the
+  fault latch applies, and it can never send raw joints or tilt values. Personality: `voice/persona.md`.
+- **OpenAI's `gpt-4o-mini-tts` is announced to shut down 2027-01-06.** The named replacement is a realtime
+  model, which needs a different client (not built yet). `TTS_BACKEND=say` keeps it talking with the Mac's own voice.
+
+## Certificates (optional now)
+
+With the mic on the Mac, plain HTTP is enough: set the iPhone's Auto-Lock to Never so the face stays on.
+HTTPS only adds Safari's Wake Lock. To use it anyway:
+
+the hub serves HTTPS/WSS on 8443 with a certificate from [mkcert](https://github.com/FiloSottile/mkcert).
 
 1. `brew install mkcert` (you do this; the scripts never install anything).
 2. `scripts/make_cert.sh` → writes `certs/cert.pem` + `certs/key.pem` (gitignored) for

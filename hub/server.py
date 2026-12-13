@@ -21,6 +21,7 @@ CFG = web.AppKey("cfg", HubConfig)
 STATE = web.AppKey("state", HubState)
 BEHAVIOUR = web.AppKey("behaviour", Behaviour)
 MOTION = web.AppKey("motion", object)
+VOICE = web.AppKey("voice", object)
 
 PLACEHOLDER_HTML = """<!doctype html><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -125,6 +126,21 @@ async def motion(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "action": action}, status=202)
 
 
+async def chat(request: web.Request) -> web.Response:
+    """POST /chat {text}: run text as if Ishaan had said it (testing, iOS Shortcuts)."""
+    _require_token(request)
+    voice = request.app.get(VOICE)
+    if voice is None:
+        raise web.HTTPServiceUnavailable(text=json.dumps({"error": "voice is off (start with --voice)"}),
+                                         content_type="application/json")
+    body = await _json_body(request)
+    text = _opt_str(body, "text", max_len=2000)
+    if not text or not text.strip():
+        raise _bad("text is required")
+    await voice.on_text(text)
+    return web.json_response({"ok": True}, status=202)
+
+
 async def health(request: web.Request) -> web.Response:
     st: dict[str, Any] = {}
     try:
@@ -142,6 +158,7 @@ async def health(request: web.Request) -> web.Response:
         "face": state.expression,
         "orientation": state.orientation,
         "cards": len(state.cards),
+        "voice": request.app[BEHAVIOUR].voice_mode if request.app.get(VOICE) is not None else None,
     })
 
 
@@ -205,7 +222,8 @@ async def static_handler(request: web.Request) -> web.StreamResponse:
 
 
 # -- app ------------------------------------------------------------------------------
-def create_app(cfg: HubConfig, motion_controller: Any) -> web.Application:
+def create_app(cfg: HubConfig, motion_controller: Any, voice_factory: Any = None) -> web.Application:
+    """voice_factory(behaviour) -> VoiceSession, or None for no voice."""
     app = web.Application()
     state = HubState()
     app[CFG] = cfg
@@ -214,16 +232,24 @@ def create_app(cfg: HubConfig, motion_controller: Any) -> web.Application:
     app[BEHAVIOUR] = Behaviour(
         state, motion_controller,
         idle_sleep_s=cfg.idle_sleep_s, fault_poll_s=cfg.fault_poll_s, happy_hold_s=cfg.happy_hold_s,
+        quiet_hours=cfg.quiet_hours,
     )
 
     async def on_startup(app: web.Application) -> None:
         await app[BEHAVIOUR].start()
+        if voice_factory is not None:
+            voice = voice_factory(app[BEHAVIOUR])
+            app[VOICE] = voice
+            app[BEHAVIOUR].voice = voice
+            await voice.start()
 
     async def on_shutdown(app: web.Application) -> None:
         for ws in list(app[STATE].clients):
             await ws.close(code=1001, message=b"hub shutting down")
 
     async def on_cleanup(app: web.Application) -> None:
+        if app.get(VOICE) is not None:
+            await app[VOICE].stop()
         await app[BEHAVIOUR].stop()
         await app[STATE].close()
 
@@ -236,6 +262,7 @@ def create_app(cfg: HubConfig, motion_controller: Any) -> web.Application:
     app.router.add_post("/notify", notify)
     app.router.add_post("/face", face)
     app.router.add_post("/motion", motion)
+    app.router.add_post("/chat", chat)
     app.router.add_get("/", static_handler)
     app.router.add_get("/{path:.+}", static_handler)  # last: catch-all for face/ files
     return app

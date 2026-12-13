@@ -41,6 +41,7 @@ Python env: `.venv/` in this folder. Secrets: `.env` (gitignored, has `HUB_TOKEN
 .venv/bin/python -m motion --arm status                      # real arm: reads, no torque
 .venv/bin/python -m motion --arm teach tilt_zero             # FIRST, unpowered: tilt zero + signs
 .venv/bin/python -m motion --arm teach {home,sleep,portrait_roll}
+.venv/bin/python -m motion.servo_eeprom [--arm] [--json]    # servo EEPROM/RAM safety report + PROPOSED limits; read-only, never writes
 .venv/bin/python -m hub [--arm]                              # hub; --arm asks for a typed "yes"
 .venv/bin/python -m hub.notify "title" "body" [--priority high]
 ```

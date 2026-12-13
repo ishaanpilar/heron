@@ -6,3 +6,4 @@ __pycache__/
 vendor/
 .clone_*.log
 certs/
+hub/tracking/models/*.tflite
