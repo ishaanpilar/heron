@@ -73,20 +73,26 @@ def build(q0: float, zb: float, protrude: float, strut_w: float):
     yoke = trimesh.boolean.intersection([jaw, box([-60, -60, YOKE_CUT_Z], [60, 60, 10])], engine="manifold")
     yoke.apply_transform(rot_q(q0))
 
-    # 3. Collar: local +z (lip side) -> gripper -z (phone side); back face at z = zb. Cable slot stays at -x.
+    # 3. Collar: the flat magnetic face (local z=0) faces the phone (gripper -z) at z = zf; the lip and
+    #    notch (local +z) face the arm. So local +z = gripper +z: no flip. The collar spans zf..zf+7.
+    #    The notch is turned to -y (the side of the head, along the tilt axis), so the cable leaves its open
+    #    end at (0, ~-40) and runs up beside the arm, clear of the strut (+x), barely swinging on tilt.
+    zf = zb - 7.0
     c = collar.copy()
-    c.apply_transform(rotation_matrix(math.pi, [1, 0, 0]))  # (x,y,z) -> (x,-y,-z)
-    c.apply_translation([0, 0, zb])
+    c.apply_transform(rotation_matrix(math.pi / 2, [0, 0, 1]))  # notch -x -> -y
+    c.apply_translation([0, 0, zf])
 
-    # 4. Strut from the yoke's bottom down to the collar rim on the +x side. It lands only on the rim
-    #    annulus (r 30.5..35.6) so the charger can still be pressed in from the back.
+    # 4. Strut from the yoke's bottom down to the collar's back rim on the +x side. It lands only on the
+    #    rim annulus (r 30.5..35.6) and only behind the flat face, so the phone side stays flat and the
+    #    charger's back (poking through the Ø55 lip) stays clear.
     yb = yoke.bounds
     yoke_foot = box([max(yb[0][0], 8), -strut_w / 2, yb[0][2]], [yb[1][0], strut_w / 2, yb[0][2] + 6])
-    rim_pad = box([30.6, -strut_w / 2, zb - 7.0], [36.5, strut_w / 2, zb + 3.0])
+    rim_pad = box([30.6, -strut_w / 2, zf + 2.0], [36.5, strut_w / 2, zb + 3.0])
     strut = trimesh.convex.convex_hull(np.vstack([yoke_foot.vertices, rim_pad.vertices]))
     keep_out = trimesh.creation.cylinder(radius=30.4, height=protrude + 30, sections=128)
-    keep_out.apply_translation([0, 0, zb - 7 + (protrude + 30) / 2])  # bore + the charger's protruding back
-    strut = trimesh.boolean.difference([strut, keep_out], engine="manifold")
+    keep_out.apply_translation([0, 0, zf + (protrude + 30) / 2])  # bore + the charger's back behind the lip
+    phone_side = box([-80, -80, zf - 50], [80, 80, zf])         # nothing may stick out past the flat face
+    strut = trimesh.boolean.difference([strut, keep_out, phone_side], engine="manifold")
 
     head = union([yoke, strut, c])
     return head, fixed_nofinger, servo, keep_out
@@ -97,13 +103,16 @@ def payload_envelope(zb: float, protrude: float) -> trimesh.Trimesh:
 
     Placement rule: in portrait the phone's long side runs ACROSS motor 6's axis (along x), so motor 6 is
     a pitch for the portrait face. (After a 90 deg roll it acts as yaw; the motion code accounts for that.)"""
-    charger = trimesh.creation.cylinder(radius=30.0, height=protrude, sections=96)
+    zf = zb - 7.0  # flat magnetic face
+    charger = trimesh.creation.cylinder(radius=27.4, height=protrude, sections=96)  # back, through the Ø55 lip
     charger.apply_translation([0, 0, zb + protrude / 2])
     m = CASE_MARGIN
-    lip = zb - 7.0
-    phone = box([-PHONE["long"] / 2 - m, -PHONE["short"] / 2 - m, lip - PHONE["thick"] - m],
-                [PHONE["long"] / 2 + m, PHONE["short"] / 2 + m, lip])
-    return union([charger, phone])
+    phone = box([-PHONE["long"] / 2 - m, -PHONE["short"] / 2 - m, zf - PHONE["thick"] - m],
+                [PHONE["long"] / 2 + m, PHONE["short"] / 2 + m, zf])
+    # Cable leaving the notch's open end toward the arm (first 25 mm; past that it's flexible).
+    cable = trimesh.creation.cylinder(radius=2.5, height=25.0, sections=32)
+    cable.apply_translation([0, -41.0, zf + 4.0 + 12.5])
+    return union([charger, phone, cable])
 
 
 def wrist_envelope() -> trimesh.Trimesh:
@@ -138,9 +147,10 @@ def sweep(head, payload, obstacles, q0, step=2.0, max_rel=60.0):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--q0", type=float, default=40.0, help="URDF gripper angle (deg) at which the head is level")
-    ap.add_argument("--zb", type=float, default=-58.0, help="z of the collar's back face (mm)")
-    ap.add_argument("--protrude", type=float, default=4.0,
-                    help="how far the charger sticks out behind the collar (mm). MEASURE")
+    ap.add_argument("--zb", type=float, default=-58.0,
+                    help="z of the collar's back (lip side), mm; the flat magnetic face is at zb-7")
+    ap.add_argument("--protrude", type=float, default=6.0,
+                    help="clearance kept for the charger's back behind the Ø55 lip (mm, generous)")
     ap.add_argument("--strut-w", type=float, default=28.0)
     ap.add_argument("--no-sweep", action="store_true")
     a = ap.parse_args()
@@ -152,9 +162,9 @@ def main():
     print(f"head: extents {head.extents.round(1)} vol {head.volume / 1000:.1f} cm3 "
           f"(~{head.volume / 1000 * 1.24 * 0.45:.0f} g PLA at ~45% effective fill) watertight {head.is_watertight}")
     print(f"fixed bracket (no finger): vol {fixed_nf.volume / 1000:.1f} cm3 watertight {fixed_nf.is_watertight}")
-    lip = a.zb - 7.0
-    print(f"charger face (lip) at z={lip:.1f}; phone COM ~ z={lip - PHONE['thick'] / 2:.1f} "
-          f"-> {61 - (lip - PHONE['thick'] / 2):.0f} mm past wrist_flex")
+    zf = a.zb - 7.0
+    print(f"flat magnetic face at z={zf:.1f}; phone COM ~ z={zf - PHONE['thick'] / 2:.1f} "
+          f"-> {61 - (zf - PHONE['thick'] / 2):.0f} mm past wrist_flex")
 
     if a.no_sweep:
         return

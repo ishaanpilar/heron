@@ -1,11 +1,16 @@
 """Isolate the charger collar from Ishaan's "Ambrane Magsafe Mount v2" (in Ambrane+Magsafe+Mount+v2.3mf).
 
-The collar is the ring the Ambrane charger presses into: bore Ø60.1 x 5 mm with a chamfered entry on the
-back (z=0), a front lip narrowing to Ø55 (z 6-7.2), OD 70, and a cable slot on the side toward the old neck.
-We keep the exact geometry and drop the plate, honeycomb and monitor-clip neck.
+The collar is the ring the Ambrane charger presses into. Faces, as Ishaan designed them:
+- z=0 is the FLAT, MAGNETIC side (on the print bed; the phone goes here). Bore Ø60.1 with a small entry
+  chamfer: the charger is pressed in from this side, its face flush with the flat face.
+- At the back (z 6-7.2) a lip narrows to Ø55, so the charger can't push through.
+- The notch at the back is a pocket (~10 x 7.5 mm, 2.6 mm floor) running radially out of the bore toward
+  the old neck. The charger's strain relief tucks in there and the cable leaves behind the charger.
+We keep that exact geometry and drop the plate, honeycomb and monitor-clip neck.
 
 Output: cad/ref/ambrane_collar.stl, in a local frame:
-    origin = bore centre on the back face (z=0), +z = toward the phone (lip side), cable slot toward -x.
+    origin = bore centre on the flat magnetic face (z=0), +z = toward the back (lip + notch side),
+    notch toward -x, open at its outer end (r ~ 40) so the cable can leave toward the arm.
 
     .venv/bin/python cad/extract_collar.py
 """
@@ -34,6 +39,13 @@ def load_plate() -> trimesh.Trimesh:
     raise SystemExit("plate object not found in 3MF")
 
 
+def box_mesh(lo, hi) -> trimesh.Trimesh:
+    lo, hi = np.asarray(lo, float), np.asarray(hi, float)
+    b = trimesh.creation.box(extents=hi - lo)
+    b.apply_translation((lo + hi) / 2)
+    return b
+
+
 def fit_circle(xy: np.ndarray):
     a = np.c_[2 * xy[:, 0], 2 * xy[:, 1], np.ones(len(xy))]
     c = np.linalg.lstsq(a, (xy ** 2).sum(1), rcond=None)[0]
@@ -51,10 +63,12 @@ def main():
 
     cutter = trimesh.creation.cylinder(radius=CROP_R, height=30, sections=256)
     cutter.apply_translation([centre[0], centre[1], 5])
-    collar = trimesh.boolean.intersection([plate, cutter], engine="manifold")
+    # Keep Ishaan's cable notch whole: the pocket for the charger's strain relief runs radially out of the
+    # bore at the back (local x -40..-30, y +/-3.75, floor 2.6 mm) toward the old neck (-x).
+    pocket_keep = box_mesh([centre[0] - 40.0, centre[1] - 7.5, -1], [centre[0] - 29.0, centre[1] + 7.5, 10])
+    collar = trimesh.boolean.intersection(
+        [plate, trimesh.boolean.union([cutter, pocket_keep], engine="manifold")], engine="manifold")
     collar.apply_translation([-centre[0], -centre[1], 0])
-    # The neck/cable slot is on the -x side in the 3MF already (plate runs toward -x).
-
     # Report the profile so it can be checked against the original.
     for z in (0.3, 2.0, 4.5, 6.0, 7.0):
         s = collar.section(plane_origin=[0, 0, z], plane_normal=[0, 0, 1])
