@@ -172,5 +172,6 @@ class RealArm:
         bus = self.robot.bus
         temps = bus.sync_read("Present_Temperature", normalize=False, num_retry=1)
         loads = bus.sync_read("Present_Load", normalize=False, num_retry=1)
-        return {"temps": {j: int(temps[j]) for j in temps},
-                "loads": {j: abs(int(loads[j])) / 10.0 for j in loads}}  # 0..1000 -> % of max torque
+        name = lambda j: "tilt" if j == "gripper" else j  # noqa: E731  motor 6 is the tilt joint now
+        return {"temps": {name(j): int(temps[j]) for j in temps},
+                "loads": {name(j): abs(int(loads[j])) / 10.0 for j in loads}}  # 0..1000 -> % of max torque

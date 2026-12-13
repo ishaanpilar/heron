@@ -2,20 +2,32 @@
 
 ## Print (Bambu P1S, PLA)
 
-| File | What | Notes |
+| File | What | How to print |
 |---|---|---|
-| `stl/magsafe_head.stl` | the U-yoke from the SO-101 moving jaw (exact geometry) + strut + your Ambrane collar | Print with the flat magnetic face on the bed, as in your monitor mount. Tree supports for the yoke and strut. 4 walls, 30 % gyroid: it carries the phone |
+| `stl/magsafe_head.stl` | **v2**: one part, with your Ambrane collar + notch, a D-shaped flange, two side plates that bolt to motor 6's horn and idler, a cross-web and 45° gussets | Flat magnetic face on the bed (Textured PEI). **Supports OFF.** 0.2 mm layers, **5 walls**, 5 top/bottom layers, **40 % gyroid**. Seam: aligned or back. Cooling on as usual for PLA |
 | `stl/wrist_roll_follower_nofinger.stl` | the SO-101 fixed-jaw bracket with its finger cut off | Same orientation and settings you used for the original SO-101 part |
 
-Both are generated:
+Design for printing (checked by `cad/head_v2.py` on every build):
+- **No supports.** No surface faces down more than 45° from vertical, apart from the Ø3.2 screw-hole roofs
+  and your own collar lip (both bridge fine). The check reports **0 mm²** needing support.
+- **Chamfers, not fillets:** 45° chamfers on the edges and 45° gussets where plates meet the flange, so no
+  sharp inside corner starts a fatigue crack.
+- **Layer lines:** the flange and collar print flat, so in-plane loads run along the layers. The weak direction
+  is where the plates meet the flange. A 30 N pry at the far edge of the collar (more than MagSafe's own
+  8–11 N pull-off) gives **~1.9 MPa** across the layers, against ~15–25 MPa for PLA.
+- **The collar matches your original** to within 0.01 mm at every height checked.
+- **One known thin spot:** the stock bracket comes within 10.7 mm of motor 6's axis, so the rim of one horn-side
+  screw counterbore is ~0.8 mm. There's still 2.0 mm around the screw shank, and the clamp load goes into the pocket
+  floor. The original SO-101 jaw has the same constraint.
+- Tilt range with nothing touching (head + charger + phone + cable vs bracket, motor 6, wrist): **−16° … +36°**.
+  Software limits are −12/+32, capped at ±30° until a supervised sweep.
+
+Regenerate:
 ```
-.venv/bin/python cad/extract_collar.py     # collar from Ambrane+Magsafe+Mount+v2.3mf -> cad/ref/
-.venv/bin/python cad/magsafe_head.py       # head + trimmed bracket -> stl/, tilt limits -> cad/tilt_limits.json
+.venv/bin/python cad/extract_collar.py     # reference collar from Ambrane+Magsafe+Mount+v2.3mf (for the fit check)
+.venv/bin/python cad/magsafe_head.py --no-sweep   # trimmed bracket (stl/wrist_roll_follower_nofinger.stl)
+.venv/bin/python cad/head_v2.py            # the head -> stl/magsafe_head.stl, all checks, cad/tilt_limits.json
 ```
-Knobs, if needed:
-- `--zb`: the collar height. A lower value gives more tilt room but more torque.
-- `--protrude`: clearance kept behind the Ø55 lip for the charger's back (default 6 mm, generous).
-- `--q0`: which motor-6 angle counts as "level".
 
 ![mount](img/magsafe_head.png)
 
@@ -24,7 +36,8 @@ Knobs, if needed:
 1. Take the moving jaw off motor 6's horn. Keep the screws.
 2. Swap the fixed bracket (`Wrist_Roll_Follower`) for the no-finger version. Motor 6 moves across with its
    screws, exactly as in the SO-101 assembly guide.
-3. Screw the head's yoke to motor 6's horn and idler, **in the same orientation the moving jaw had**.
+3. Screw the head's two plates to motor 6's horn (+ side) and rear idler horn with the jaw's original screws.
+   The 4-hole pattern is turned 40° from the old jaw, so tilt zero sits mid-range.
 4. Press the Ambrane charger in from the flat magnetic side, as in your monitor mount: face flush, strain relief
    in the notch at the back. The notch points along motor 6's axis, so the cable leaves sideways. Run it along the
    forearm and leave a loose service loop at the wrist, enough for ±100° of wrist_roll.

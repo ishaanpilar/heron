@@ -1,4 +1,6 @@
-"""MagSafe head for the SO-101: Ishaan's Ambrane charger collar on the gripper servo (motor 6) horn.
+"""[v1, superseded by cad/head_v2.py: kept for the trimmed bracket, sweep helpers and history]
+
+MagSafe head for the SO-101: Ishaan's Ambrane charger collar on the gripper servo (motor 6) horn.
 
 All six motors stay:
 - wrist_roll (5) turns the phone portrait <-> landscape.
@@ -157,7 +159,7 @@ def main():
 
     head, fixed_nf, servo, _ = build(a.q0, a.zb, a.protrude, a.strut_w)
     OUT.mkdir(exist_ok=True)
-    head.export(OUT / "magsafe_head.stl")
+    head.export(ROOT / "cad" / "ref" / "magsafe_head_v1.stl")  # superseded by cad/head_v2.py
     fixed_nf.export(OUT / "wrist_roll_follower_nofinger.stl")
     print(f"head: extents {head.extents.round(1)} vol {head.volume / 1000:.1f} cm3 "
           f"(~{head.volume / 1000 * 1.24 * 0.45:.0f} g PLA at ~45% effective fill) watertight {head.is_watertight}")
@@ -182,7 +184,7 @@ def main():
     limits = {"q0_urdf_deg": a.q0, "tilt_min_deg": lo + margin if lo < 0 else 0.0,
               "tilt_max_deg": hi - margin if hi > 0 else 0.0, "zb_mm": a.zb, "protrude_mm": a.protrude,
               "note": "tilt is relative to q0; limits from a CAD sweep against the trimmed bracket, minus 4 deg"}
-    (ROOT / "cad" / "tilt_limits.json").write_text(json.dumps(limits, indent=2) + "\n")
+    # v1 limits are history only; cad/head_v2.py owns cad/tilt_limits.json now.
     print(f"collision-free tilt (head + charger + phone vs bracket + servo + wrist link): {lo:+.0f} .. {hi:+.0f} deg "
           f"-> software limits {limits['tilt_min_deg']:+.0f} .. {limits['tilt_max_deg']:+.0f} (cad/tilt_limits.json)")
 

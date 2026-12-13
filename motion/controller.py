@@ -315,7 +315,7 @@ class MotionController:
                 now = time.monotonic()
                 for j in C.LOAD_BEARING:
                     t = h["temps"].get(j, 0)
-                    if t >= C.TEMP_FAULT_C:
+                    if t >= C.TEMP_FAULT_OVERRIDE_C.get(j, C.TEMP_FAULT_C):
                         self._raise_fault(f"{j} at {t} C")
                     elif t >= C.TEMP_WARN_C:
                         self.on_event("warn", {"joint": j, "temp": t})

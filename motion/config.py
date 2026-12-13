@@ -12,7 +12,7 @@ TILT_LIMITS_FILE = ROOT / "cad" / "tilt_limits.json"
 
 BODY = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"]
 JOINTS = BODY + ["tilt"]  # motor 6 was the gripper; it now carries the MagSafe head
-LOAD_BEARING = ["shoulder_lift", "elbow_flex", "wrist_flex"]
+LOAD_BEARING = ["shoulder_lift", "elbow_flex", "wrist_flex", "tilt"]  # tilt: payload COM ~50 mm off its axis
 
 # Motion. The phone is mounted, so keep it slow (CLAUDE.md: <= 20 deg/s).
 MAX_SPEED = 20.0          # deg/s at the peak of an eased move
@@ -24,6 +24,7 @@ HARD_CAP = 15.0           # LeRobot max_relative_target backstop per command
 # Watchdog (STS3215 cuts torque at 70 C by itself; we act well before that).
 TEMP_WARN_C = 50
 TEMP_FAULT_C = 58
+TEMP_FAULT_OVERRIDE_C = {"tilt": 50}  # motor 6 clamps the PLA head directly; PLA softens from ~55 C
 LOAD_FAULT_PCT = 85.0     # |Present_Load| in % of max torque...
 LOAD_FAULT_S = 3.0        # ...sustained this long on a load-bearing joint
 WATCH_PERIOD_S = 0.5
