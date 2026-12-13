@@ -1,0 +1,5 @@
+# Hub runtime
+aiohttp>=3.9
+# Tests
+pytest>=8
+pytest-aiohttp>=1.0

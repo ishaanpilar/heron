@@ -38,6 +38,12 @@ Copy what you need into this project rather than changing the old files.
 - Ask Ishaan to support the arm before power-on and before any release (release = limp, it falls).
   With a phone on it, a fall can smash the phone.
 - Small moves first, slow speeds (≤ 20°/s) while the phone is mounted. Stop and tell him on any stall.
-- Never open the gripper while it is the thing holding the phone.
+- Motor 6 (was `gripper`) now carries the MagSafe head (`stl/magsafe_head.stl` on its horn). New code calls it
+  `tilt` (degrees) and clamps it to `cad/tilt_limits.json`. Never send it "open gripper" values; never command
+  it through LeRobot/MCP gripper % by hand while the phone is on. Never recalibrate with the phone mounted.
+- Mount decided 2026-12-13: all 6 motors kept, fixed-jaw finger cut off (`stl/wrist_roll_follower_nofinger.stl`),
+  Ishaan's Ambrane collar (from `Ambrane+Magsafe+Mount+v2.3mf`) on the head, no phone ledge, PLA, Bambu P1S.
+  Phone: iPhone 18 Pro, 211 g. Estimated tower-pose load 0.45-0.53 N.m (above the ~0.33 N.m rated estimate):
+  the motion watchdog (temp/load) is mandatory, not optional.
 - Watch servo temperature/current once the phone payload is on (shoulder_lift and elbow take the load).
 - Every new motion script gets a `--dry-run` mode, like the old ones.

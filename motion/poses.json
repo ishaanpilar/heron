@@ -1,0 +1,18 @@
+{
+  "_comment": "Degrees around each joint's calibrated mid-range; tilt in degrees from the level head. 'verified': false poses are refused on the real arm until taught with `python -m motion teach <name>` (arm held by hand, unpowered read).",
+  "sleep": {
+    "verified": false,
+    "note": "Read unpowered 2026-11-10 WITHOUT the phone. Re-check the phone clears the base/table before verifying.",
+    "joints": {"shoulder_pan": 6.3, "shoulder_lift": -89.1, "elbow_flex": 98.0, "wrist_flex": -86.4, "wrist_roll": -93.7, "tilt": 0.0}
+  },
+  "home": {
+    "verified": false,
+    "note": "Tower: upper arm vertical, forearm ~75 deg up, phone facing the user. Guessed from the joint conventions in CLAUDE.md; teach the real one.",
+    "joints": {"shoulder_pan": 0.0, "shoulder_lift": 0.0, "elbow_flex": -75.0, "wrist_flex": 75.0, "wrist_roll": 0.0, "tilt": 0.0}
+  },
+  "_orientation": {
+    "verified": false,
+    "note": "wrist_roll value (deg) that makes the phone upright in portrait at home; landscape = portrait +/- 90.",
+    "portrait_roll": 0.0
+  }
+}
