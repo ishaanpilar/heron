@@ -1,0 +1,52 @@
+# Build: print, assemble, first power-on
+
+## Print (Bambu P1S, PLA)
+
+| File | What | Notes |
+|---|---|---|
+| `stl/magsafe_head.stl` | the U-yoke from the SO-101 moving jaw (exact geometry) + strut + your Ambrane collar | Print lip-side down (the charger face on the bed). Tree supports for the yoke. 4 walls, 30 % gyroid: it carries the phone |
+| `stl/wrist_roll_follower_nofinger.stl` | the SO-101 fixed-jaw bracket with its finger cut off | Same orientation and settings you used for the original SO-101 part |
+
+Both are generated:
+```
+.venv/bin/python cad/extract_collar.py     # collar from Ambrane+Magsafe+Mount+v2.3mf -> cad/ref/
+.venv/bin/python cad/magsafe_head.py       # head + trimmed bracket -> stl/, tilt limits -> cad/tilt_limits.json
+```
+Knobs, if needed:
+- `--zb`: the collar height. A lower value gives more tilt room but more torque.
+- `--protrude`: how far the charger's back sticks out behind the collar. **Measure it.** The default of 4 mm is a guess.
+- `--q0`: which motor-6 angle counts as "level".
+
+![mount](img/magsafe_head.png)
+
+## Assemble
+
+1. Take the moving jaw off motor 6's horn. Keep the screws.
+2. Swap the fixed bracket (`Wrist_Roll_Follower`) for the no-finger version. Motor 6 moves across with its
+   screws, exactly as in the SO-101 assembly guide.
+3. Screw the head's yoke to motor 6's horn and idler, **in the same orientation the moving jaw had**.
+4. Press the Ambrane charger into the collar from the back, as in your monitor mount. Run its cable along the
+   forearm and leave a loose service loop at the wrist, enough for ±100° of wrist_roll.
+5. The charger needs its own USB-C PD supply. Never power it from the 5 V servo supply.
+6. Before trusting landscape: hold the bare head vertical with the phone on it and turn it 90°. If the phone
+   slides on the magnets, tell me and I'll add a small ledge.
+
+## First power-on (supervised, with Ishaan holding the arm)
+
+Everything is dry-run until `--arm` is given. `.venv` is pinned to LeRobot `81b8c5b` (`vendor/lerobot-known-good`),
+the version the arm worked with on 9 Nov.
+
+1. Read the arm unpowered: `.venv/bin/python -m motion --arm status`. Check that nothing is past its range.
+   shoulder_lift rests ~8–9° past max, so lift it first.
+2. **Teach the poses by hand** (torque stays off; hold the arm in the pose, press Enter):
+   - `python -m motion --arm teach home`: tower pose, upper arm and forearm close to vertical, phone facing you.
+     The more vertical, the less load.
+   - `python -m motion --arm teach portrait_roll`: at home, roll the phone upright.
+   - `python -m motion --arm teach sleep`: fold it, **checking the phone clears the base and the table**.
+3. Tilt: in `motion/config.py`, set `TILT_ZERO_PCT` (the gripper % with the charger face level). Then set
+   `TILT_SIGN` after one small supervised tilt move. Until `TILT_SIGN` is set, tilt is clamped to ±8°.
+4. Small moves: `python -m motion --arm do nod`, then `attention`, then `landscape_left` / `portrait`.
+5. Watch the temperatures: `status()` in the hub (`/health`). The watchdog stops the arm at 58 °C, or at 85 % load
+   held for 3 s.
+
+The so101-follower MCP server and the hub must never run at the same time: they share the serial port.
