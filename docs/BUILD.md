@@ -4,25 +4,25 @@
 
 | File | What | How to print |
 |---|---|---|
-| `stl/magsafe_head.stl` | **v2**: one part, with your Ambrane collar, a D-shaped flange with the cable channel running back toward the arm, two side plates that bolt to motor 6's horn and idler, a cross-web and 45° gussets | Flat magnetic face on the bed (Textured PEI). **Supports OFF.** 0.2 mm layers, **5 walls**, 5 top/bottom layers, **40 % gyroid**. Seam: aligned or back. Cooling on as usual for PLA |
+| `stl/magsafe_head.stl` | **v2**: one part, with your Ambrane collar, a D-shaped flange with your exact cavity (bore, channel, hexagon opening) turned toward the arm, two side plates that bolt to motor 6's horn and idler, an end wall and 45° gussets | Flat magnetic face on the bed (Textured PEI). **Supports OFF.** 0.2 mm layers, **5 walls**, 5 top/bottom layers, **40 % gyroid**. Seam: aligned or back. Cooling on as usual for PLA |
 | `stl/wrist_roll_follower_nofinger.stl` | the SO-101 fixed-jaw bracket with its finger cut off | Same orientation and settings you used for the original SO-101 part |
 
 Design for printing (checked by `cad/head_v2.py` on every build):
 - **No supports.** No surface faces down more than 45° from vertical, apart from the Ø3.2 screw-hole roofs
-  your own collar lip, and a 4 mm bridge on top of the USB-C opening (all bridge fine). The check reports
-  **0 mm²** needing support.
-- **Cable route:** your cradle now points toward the arm (+x), not out the side. The collar is round all the way
-  round and the cable is hidden behind the phone. The cradle is your exact U from the 3MF (2 mm flat floor at
-  2.5 mm, R3 sides, 8 mm wide; it matches within 0.05 mm), open on top and at the end, over its whole length.
-  Above it, the cross-web has an opening that clears a **15 × 8.5 mm** USB-C plug; the check pushes a
-  14.5 × 8 mm block through it. Measure your plug's overmold: if
-  it's bigger than that, tell me and I'll widen it.
+  and your own collar lip (both print fine unsupported). The check reports **0 mm²** needing support.
 - **Chamfers, not fillets:** 45° chamfers on the edges and 45° gussets where plates meet the flange, so no
   sharp inside corner starts a fatigue crack.
 - **Layer lines:** the flange and collar print flat, so in-plane loads run along the layers. The weak direction
   is where the plates meet the flange. A 30 N pry at the far edge of the collar (more than MagSafe's own
-  8–11 N pull-off) gives **~2.0 MPa** across the layers, against ~15–25 MPa for PLA.
-- **The collar matches your original** to within 0.01 mm at every height checked.
+  8–11 N pull-off) gives **~1.4 MPa** across the layers, against ~15–25 MPa for PLA.
+- **Your mounting cavity, exactly.** Bore, entry chamfer, Ø55 lip, the 8 mm strain-relief channel and the two
+  honeycomb hexagons it opens into are cut straight from your 3MF (`cad/ref/ambrane_cavity.stl`), not redrawn.
+  The only change is direction: the channel points toward the arm. Overlay of your file vs the head:
+  [img/cavity_vs_3mf.png](img/cavity_vs_3mf.png).
+- **Cable route, as in your mount:** strain relief in the channel, cable over the 2.5 mm floor into the hexagon
+  opening (~20 × 24 mm) and straight out of the back, between the two plates. It's all open at the back, so the
+  cable (and its USB-C plug) is laid in; nothing has to be threaded. The cross-web is now an end wall beyond the
+  hexagons so it doesn't cover them.
 - **One known thin spot:** the stock bracket comes within 10.7 mm of motor 6's axis, so the rim of one horn-side
   screw counterbore is ~0.8 mm. There's still 2.0 mm around the screw shank, and the clamp load goes into the pocket
   floor. The original SO-101 jaw has the same constraint.
@@ -46,9 +46,9 @@ Regenerate:
 3. Screw the head's two plates to motor 6's horn (+ side) and rear idler horn with the jaw's original screws.
    The 4-hole pattern is turned 40° from the old jaw, so tilt zero sits mid-range.
 4. Press the Ambrane charger in from the flat magnetic side, as in your monitor mount: face flush, strain relief
-   in the cradle at the back. **Before pressing the charger in,** thread the USB-C plug through the opening in the
-   cross-web (it sits on the flange top, between the two plates) and out toward the arm. Then seat the charger and lay the cable flat in the cradle. Take it up the arm from there, and leave a
-   loose service loop at the wrist: enough for ±100° of wrist_roll and the head's tilt.
+   in the channel at the back, exactly as in your monitor mount. Lay the cable along the channel and up out of
+   the hexagon opening, between the two plates. Take it up the arm from there, and leave a loose service loop
+   at the wrist: enough for ±100° of wrist_roll and the head's tilt.
 5. The charger needs its own USB-C PD supply. Never power it from the 5 V servo supply.
 6. **Phone placement rule:** in portrait, motor 6's axis runs ACROSS the phone (left-right), so motor 6 nods
    the face up and down. MagSafe doesn't fix rotation: place the phone this way every time.

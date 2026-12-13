@@ -8,7 +8,9 @@ The collar is the ring the Ambrane charger presses into. Faces, as Ishaan design
   the old neck. The charger's strain relief tucks in there and the cable leaves behind the charger.
 We keep that exact geometry and drop the plate, honeycomb and monitor-clip neck.
 
-Output: cad/ref/ambrane_collar.stl, in a local frame:
+Outputs: cad/ref/ambrane_collar.stl (the collar ring, for comparisons) and cad/ref/ambrane_cavity.stl (his
+whole mounting cavity: bore + channel + the honeycomb hexagon the cable leaves through; the head subtracts
+this directly), in a local frame:
     origin = bore centre on the flat magnetic face (z=0), +z = toward the back (lip + notch side),
     notch toward -x, open at its outer end (r ~ 40) so the cable can leave toward the arm.
 
@@ -82,6 +84,49 @@ def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     collar.export(OUT)
     print("->", OUT.relative_to(ROOT))
+    export_cavity(plate, centre)
+
+
+CAVITY_OUT = ROOT / "cad" / "ref" / "ambrane_cavity.stl"
+
+
+def export_cavity(plate: trimesh.Trimesh, centre) -> None:
+    """His whole mounting cavity as one solid: the Ø60 bore with its entry chamfer and Ø55 lip, the 8 mm
+    strain-relief channel at the back, and the honeycomb hexagon the channel runs into (through the whole
+    plate: the cable and its USB-C plug leave through it). Taken straight from his plate, not rebuilt.
+    Frame as the collar: z=0 flat magnetic face, channel toward -x. Spans z -1..8 so it cuts clean through."""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    region = trimesh.boolean.union([
+        trimesh.creation.cylinder(radius=33.0, height=7.0, sections=256),
+        box_mesh([-52.0, -12.5, -3.5], [-28.0, 12.5, 3.5]),
+    ], engine="manifold")
+    region.apply_translation([centre[0], centre[1], 3.5])
+    # Air inside the plate's own thickness (z 0..7) -> the piece connected to the bore.
+    parts = trimesh.boolean.difference([region, plate], engine="manifold").split(only_watertight=False)
+    main = max(parts, key=lambda m: m.volume)
+    print(f"cavity: {len(parts)} pieces of air in the crop (the rest are other hexagons), main x "
+          f"{main.bounds[0][0] - centre[0]:.2f}..{main.bounds[1][0] - centre[0]:.2f}")
+    # Extend it past both faces so the cut is clean: straight up from its outline at the top face, straight
+    # down from its outline at the flat face. Inside the plate it stays his exact shape.
+    def cap(z, z0, z1):
+        sec = main.section(plane_origin=[0, 0, z], plane_normal=[0, 0, 1])
+        foot = None
+        for e in sec.discrete:   # nested loops (e.g. an island inside the hexagon) -> symmetric difference
+            q = Polygon(e[:, :2]).buffer(0)
+            foot = q if foot is None else foot.symmetric_difference(q)
+        prs = []
+        for g in getattr(foot, "geoms", [foot]):
+            pr = trimesh.creation.extrude_polygon(g.buffer(-0.01), z1 - z0)
+            pr.apply_translation([0, 0, z0])
+            prs.append(pr)
+        return trimesh.boolean.union(prs, engine="manifold") if len(prs) > 1 else prs[0]
+    cav = trimesh.boolean.union([main, cap(6.98, 6.9, 8.0), cap(0.02, -1.0, 0.1)], engine="manifold")
+    cav.apply_translation([-centre[0], -centre[1], 0])
+    print(f"cavity: {len(parts)} pieces of air in the crop, kept the main one: extents {cav.extents.round(2)}, "
+          f"x {cav.bounds[0][0]:.2f}..{cav.bounds[1][0]:.2f}, vol {cav.volume / 1000:.2f} cm3")
+    cav.export(CAVITY_OUT)
+    print("->", CAVITY_OUT.relative_to(ROOT))
 
 
 if __name__ == "__main__":

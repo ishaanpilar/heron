@@ -3,8 +3,7 @@
 Print orientation: the flat magnetic face on the bed. Print-up = gripper +z (toward the arm).
 
 Design rules applied:
-- Every surface above the bed faces down at most 45 deg from vertical (checked automatically below),
-  apart from a 4 mm bridge over the USB-C plug opening.
+- Every surface above the bed faces down at most 45 deg from vertical (checked automatically below).
   Horizontal holes are small (Ø3.2) or have a 45 deg teardrop roof. Ishaan's collar lip is kept exactly:
   his monitor mount proved it prints unsupported.
 - Chamfers, not fillets: 45 deg chamfers print cleanly on any face. Inside corners at the load-carrying
@@ -30,7 +29,7 @@ from pathlib import Path
 import numpy as np
 import shapely
 import trimesh
-from build123d import (Axis, Box, Cylinder, Plane, Polygon, Pos, Rot, chamfer, export_stl, extrude, revolve)
+from build123d import (Axis, Box, Cylinder, Plane, Polygon, Pos, Rot, chamfer, export_stl, extrude)
 from shapely.geometry import MultiPoint, Point, Polygon as SPoly
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -48,31 +47,25 @@ HORN_Y = (18.8, 23.9)       # horn-side plate: inner face on the horn disc, oute
 IDLER_Y = (-24.1, -17.6)    # idler-side plate
 CBORE = {"horn": (22.3, 23.9), "idler": (-24.1, -21.1)}  # screw-head counterbores (vendor depths)
 
-# ---- collar: Ishaan's Ambrane collar, rebuilt from cad/ref/ambrane_collar.stl sections ----
+# ---- collar: Ishaan's Ambrane mounting cavity, cut straight from his 3MF (cad/ref/ambrane_cavity.stl) ----
+# The Ø60 bore with entry chamfer and Ø55 lip, the 8 mm strain-relief channel, and the two honeycomb hexagons
+# the channel runs into (at y +-6; above z 2.5 the wall between them is cut away, leaving a ~20 x 24 mm opening
+# with a short fin; below 2.5 it's a floor). The hexagons go through the part: the cable rises out of them,
+# out of the back. Everything is open at the back, so the cable is laid in: nothing to thread. In his file the channel points at -x; here it is turned to +x, toward motor 6 and the arm.
 ZF = -65.0                  # flat magnetic face (on the bed)
-H = 7.0                     # collar / flange height
-BORE_PROFILE = [            # (r, z) of the charger cavity, z from the flat face; his exact curve
-    (0, -1), (32.05, -1), (31.05, 0.0), (30.05, 1.0), (30.05, 4.5), (30.02, 4.76), (29.92, 5.0),
-    (29.76, 5.21), (29.55, 5.37), (29.31, 5.47), (29.02, 5.5), (28.5, 5.5), (27.5, 6.5), (27.5, 8.0), (0, 8.0)]
-R_OUT = 34.97               # collar OD/2, 1.5 mm chamfers top and bottom
-NOTCH_R = (29.0, 47.0)      # cable cradle runs from the bore toward +x (the arm side) out through the flange end
-NOTCH_W, NOTCH_FLOOR = 8.0, 2.5
-# His cradle section (measured from the 3MF): flat floor 2 mm wide at z 2.5, R3 arcs up to 8 mm wide at z 5.5,
-# then straight walls to the top. Kept exactly, over the whole length, so the strain relief sits as in his mount.
-NOTCH_ARC = (1.0, 5.5, 3.0)  # arc centres (+-1, 5.5), radius 3
-# USB-C plug passage through the cross-web, ABOVE the cradle (floor = flange top), so the cradle under it
-# stays his exact U. Typical USB-C overmold is ~12-13 x 6.5-7.5 mm; this opening clears 15 x 8.5.
-PLUG_W, PLUG_H = 15.0, 8.5
+H = 7.0                     # collar / flange height (= his plate thickness)
+R_OUT = 34.97               # collar OD/2
+CAVITY = ROOT / "cad" / "ref" / "ambrane_cavity.stl"
+HEX_X = (39.5, 50.2)        # the hexagons' x span after turning (from the cavity), for the walls around it
 
 # ---- body ----
-FLANGE_X = 46.0             # flange reaches out to x = 46 on the +x side
+FLANGE_X = 54.0             # flange reaches past the hexagon (ends x 50.2) with a 3.8 mm wall
 FLANGE_Y = 29.0             # ... and +-29 in y
-BASE_X = (21.5, 44.0)       # plates stand on the flange/collar over this x span
+BASE_X = (21.5, 53.0)       # plates stand on the flange/collar over this x span
 CHARGER_KEEP_R = 28.0       # behind the lip the charger's back needs r < 27.5: stay outside 28
 CHARGER_KEEP_H = 6.5        # ... for this height above the collar back
 GUSSET = 4.0
-WEB_X = (34.0, 42.0)
-WEB_TOP = -39.0
+WEB_X = (50.8, 53.0)        # end wall between the plates, beyond the hexagon: the cable path stays open
 BOSS_HALF = 10.3            # square boss around the axis (+-10.3), corners chamfered 3 mm
 
 
@@ -109,39 +102,11 @@ def collar_and_flange():
     body = Pos(0, 0, -body.bounding_box().min.Z) * body  # the outline's winding may extrude downward
     # Chamfer the top and bottom outer edges (bottom = elephant-foot relief; the magnetic face stays flat).
     body = chamfer(body.edges().filter_by(Axis.Z, reverse=True), length=1.0)
-    # Charger cavity: revolve his exact profile about z.
-    prof = Plane.XZ * Polygon(*BORE_PROFILE, align=None)
-    cavity = revolve(prof, Axis.Z)
-    # Cable cradle (U-channel, rounded bottom as in his file), running toward -y, open at the far end.
-    r = NOTCH_W / 2
-    u = [(-r, H + 1)] + [(-r * math.cos(t), NOTCH_FLOOR + r - r * math.sin(t) * 0.75)
-                         for t in np.linspace(0, math.pi, 13)] + [(r, H + 1)]
-    cradle = Plane.XZ * Polygon(*[(x, z) for x, z in u], align=None)
-    cradle = extrude(cradle, amount=NOTCH_R[1] - NOTCH_R[0])  # along -y from y=0
-    cradle = Pos(0, -NOTCH_R[0], 0) * cradle
-    part = body - cavity
-    return Pos(0, 0, ZF) * part
+    return Pos(0, 0, ZF) * body
 
 
-def cable_cuts():
-    """The cable route, cut after the plates/web are added: his U-cradle (open on top, toward the arm)
-    from the bore out through the flange end, and a plug-sized opening under the cross-web."""
-    yc, zc, rr = NOTCH_ARC
-    left = [(-yc - rr * math.cos(t), zc - rr * math.sin(t)) for t in np.linspace(0, math.pi / 2, 10)]
-    right = [(yc + rr * math.sin(t), zc - rr * math.cos(t)) for t in np.linspace(0, math.pi / 2, 10)]
-    u = [(-NOTCH_W / 2, H + 1)] + left + right + [(NOTCH_W / 2, H + 1)]
-    cradle = yz_prism([(y, ZF + z) for y, z in u], NOTCH_R[0], NOTCH_R[1])
-    # Plug opening (YZ) through the web: floor at the flange top, vertical sides PLUG_H high, then a 45 deg
-    # roof up to a 4 mm flat (a 4 mm bridge prints clean; nothing else in it faces down).
-    w, zf = PLUG_W / 2, ZF + H
-    zs = zf + PLUG_H
-    arch = [(-w, zf), (w, zf), (w, zs), (2.0, zs + w - 2.0), (-2.0, zs + w - 2.0), (-w, zs)]
-    opening = yz_prism(arch, WEB_X[0] - 1.0, WEB_X[1] + 1.0)
-    return [cradle, opening]
-
-
-def plate(y0, y1, side):
-    """One side plate: a tower from the flange up to a square boss around the motor-6 axis."""
+def plate_profile():
+    """Side-plate outline in (x, z): a tower from the flange up to a square boss around the motor-6 axis."""
     b, cc = BOSS_HALF, 3.0
     boss = [(-b + cc, -b), (b - cc, -b), (b, -b + cc), (b, b - cc), (b - cc, b), (-b + cc, b), (-b, b - cc), (-b, -b + cc)]
     boss = [rot_xz((AX[0] + x, AX[1] + z), Q0) for x, z in boss]   # boss turns with the hole pattern
@@ -152,9 +117,11 @@ def plate(y0, y1, side):
     # x = 21, then a 45 deg line up-left. Both print without support (no flat ceiling).
     x0, zk = 21.0, z_base + CHARGER_KEEP_H
     keep = SPoly([(-200, z_base - 20), (x0, z_base - 20), (x0, zk), (x0 - 200, zk + 200)])
-    prof = hull.difference(keep)
-    pts = list(prof.exterior.coords)[:-1]
-    return xz_prism(pts, y0, y1)
+    return hull.difference(keep)
+
+
+def plate(y0, y1, side):
+    return xz_prism(list(plate_profile().exterior.coords)[:-1], y0, y1)
 
 
 def hole_centres():
@@ -210,16 +177,16 @@ def gussets():
             tri = [(face_y, zb), (face_y + sgn * g, zb), (face_y, zb + g)]
             inner = sgn * face_y < 0
             x0 = 25.0 if inner else BASE_X[0] + 3      # inner gussets start where they clear the charger
-            x1 = BASE_X[1] if inner else 41.0          # outer ones stop before the flange's chamfered corner
+            x1 = BASE_X[1] if inner else FLANGE_X - 5.0  # outer ones stop before the flange's chamfered corner
             out.append(yz_prism(tri, x0, x1))
     return out
 
 
 def web():
-    zb = ZF + H
-    x0, x1 = WEB_X
-    pts = [(x0, zb), (x1, zb), (x1, WEB_TOP - 2), (x1 - 2, WEB_TOP), (x0 + 2, WEB_TOP), (x0, WEB_TOP - 2)]
-    return xz_prism(pts, IDLER_Y[1] - 0.2, HORN_Y[0] + 0.2)
+    """End wall tying the two plates together beyond the hexagon (box section with the flange), following the
+    plates' outline so it has no overhang."""
+    wall = plate_profile().intersection(SPoly([(WEB_X[0], ZF), (WEB_X[1], ZF), (WEB_X[1], 0), (WEB_X[0], 0)]))
+    return xz_prism(list(wall.exterior.coords)[:-1], IDLER_Y[1] - 0.2, HORN_Y[0] + 0.2)
 
 
 def build():
@@ -232,8 +199,6 @@ def build():
     # Keep the charger's back clear behind the lip (and keep the plates' undersides above it).
     keep = Pos(0, 0, ZF + H + CHARGER_KEEP_H / 2 - 0.01) * Cylinder(27.6, CHARGER_KEEP_H)
     part = part - keep
-    for cut in cable_cuts():
-        part = part - cut
     for side in ("horn", "idler"):
         for cut in holes(side):
             part = part - cut
@@ -251,11 +216,8 @@ def overhang_report(mesh: trimesh.Trimesh):
     small_holes = np.zeros(len(c), bool)
     for hx, hz, rr in centres:
         small_holes |= (np.abs(c[:, 1]) > 16) & (np.hypot(c[:, 0] - hx, c[:, 2] - hz) < rr)
-    top = ZF + H + PLUG_H + PLUG_W / 2 - 2.0
-    bridge = (n[:, 2] < -0.99) & (np.abs(c[:, 2] - top) < 0.05) & (np.abs(c[:, 1]) <= 2.01) & (c[:, 0] > WEB_X[0] - 1.1)
-    bad = down & above_bed & ~his_lip & ~small_holes & ~bridge
-    return (float(a[bad].sum()), float(a[down & above_bed & his_lip].sum()),
-            float(a[down & above_bed & small_holes].sum()), float(a[bridge].sum()))
+    bad = down & above_bed & ~his_lip & ~small_holes
+    return float(a[bad].sum()), float(a[down & above_bed & his_lip].sum()), float(a[down & above_bed & small_holes].sum())
 
 
 def section_stress(mesh: trimesh.Trimesh, z: float, force=30.0):
@@ -283,6 +245,14 @@ def section_stress(mesh: trimesh.Trimesh, z: float, force=30.0):
     return area, max(s_far, s_side), (cx, cy)
 
 
+def cavity_mesh():
+    """His cavity, turned so the channel points at +x, flat face at ZF."""
+    cav = trimesh.load(CAVITY)
+    cav.apply_transform(trimesh.transformations.rotation_matrix(math.pi, [0, 0, 1]))
+    cav.apply_translation([0, 0, ZF])
+    return cav
+
+
 def payload_envelope():
     """Charger back + phone + cable, in the head frame at tilt zero. The cable lies in the cradle and
     leaves the flange end toward +x; its first 20 mm past the flange are modelled as stiff."""
@@ -291,11 +261,12 @@ def payload_envelope():
     charger.apply_translation([0, 0, zb + 3.0])
     ph = v1.PHONE
     phone = v1.box([-ph["long"] / 2, -ph["short"] / 2, zf - ph["thick"]], [ph["long"] / 2, ph["short"] / 2, zf])
-    zc = ZF + NOTCH_FLOOR + 2.5   # cable centre in the cradle
-    cable = trimesh.creation.cylinder(radius=2.5, height=FLANGE_X + 20 - NOTCH_R[0], sections=32)
-    cable.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0]))
-    cable.apply_translation([(NOTCH_R[0] + FLANGE_X + 20) / 2, 0, zc])
-    return v1.union([charger, phone, cable])
+    # Cable: along the channel, then up out of the hexagon (first 25 mm above the back are modelled stiff).
+    zc, xh = ZF + 4.5, HEX_X[0] + 2.5   # rises where his channel meets the hexagons
+    run = v1.box([29.0, -2.5, zc - 2.0], [xh + 2.5, 2.5, zc + 2.5])
+    rise = trimesh.creation.cylinder(radius=2.5, height=ZF + H + 25 - zc, sections=32)
+    rise.apply_translation([xh, 0, (zc + ZF + H + 25) / 2])
+    return v1.union([charger, phone, run, rise])
 
 
 CARVE_RANGE = (-26.0, 38.0)   # tilt range (deg) the plates are carved clear of the bracket for
@@ -319,6 +290,7 @@ def main():
     path = OUT / "magsafe_head.stl"
     export_stl(part, str(path), tolerance=0.02, angular_tolerance=0.1)
     mesh = carve_bracket(trimesh.load(path), trimesh.load(OUT / "wrist_roll_follower_nofinger.stl"))
+    mesh = trimesh.boolean.difference([mesh, cavity_mesh()], engine="manifold")   # his exact cavity
     mesh.export(path)
     bodies = mesh.split(only_watertight=False)
     print(f"head v2: extents {mesh.extents.round(1)} mm, vol {mesh.volume / 1000:.1f} cm3, "
@@ -327,29 +299,19 @@ def main():
 
     walls = hole_walls(mesh)
     print("  material outside the screw counterbores: " + ", ".join(f"{k} {v:.1f} mm" for k, v in walls.items()))
-    bad, lip, holes_a, bridge = overhang_report(mesh)
+    bad, lip, holes_a = overhang_report(mesh)
     print(f"  overhangs > 45 deg needing support: {bad:.1f} mm2  "
-          f"(his collar lip {lip:.1f} mm2, Ø3.2 hole roofs {holes_a:.1f} mm2, 4 mm bridge over the plug "
-          f"opening {bridge:.1f} mm2: print fine unsupported)")
-    # Can the USB-C plug thread through? Push plug-sized blocks along the whole cable route.
-    for pw, ph in ((12.5, 7.0), (14.5, 8.0)):
-        zf = ZF + H + 0.1
-        blk = v1.box([WEB_X[0] - 5, -pw / 2, zf], [FLANGE_X + 5, pw / 2, zf + ph])
-        hit = trimesh.boolean.intersection([mesh, blk], engine="manifold").volume
-        print(f"  USB-C plug {pw} x {ph} mm through the opening under the web: "
-              f"{'passes' if hit < 0.5 else f'BLOCKED ({hit:.1f} mm3)'}")
-
-    ref = trimesh.load(REF / "ambrane_collar.stl")
-    ref.apply_transform(trimesh.transformations.rotation_matrix(math.pi, [0, 0, 1]))  # his notch -> +x
-    ref.apply_translation([0, 0, ZF])
-    for z in (0.5, 3.0, 5.2, 6.8):
-        def bore_r(m):
-            s = m.section(plane_origin=[0, 0, ZF + z], plane_normal=[0, 0, 1])
-            p = np.vstack(s.discrete)[:, :2]
-            r = np.hypot(*p.T)
-            ang = np.degrees(np.arctan2(p[:, 1], p[:, 0]))
-            return r[(r < 32) & (np.abs(ang) > 120)].min()   # away from the notch and flange
-        print(f"  collar check z={z}: bore r v2 {bore_r(mesh):.2f} vs his {bore_r(ref):.2f}")
+          f"(his collar lip {lip:.1f} mm2 and Ø3.2 hole roofs {holes_a:.1f} mm2: print fine unsupported)")
+    left = trimesh.boolean.intersection([mesh, cavity_mesh()], engine="manifold").volume
+    print(f"  his cavity (bore + channel + hexagon) cut exactly: material left inside it {left:.2f} mm3")
+    # Cable path: along the channel (above his 2.5 mm floor) to the hexagons, then straight up and out of the
+    # back, 40 mm clear. Plus each hexagon is a clear through-hole beside the fin.
+    run = v1.union([v1.box([29.0, -0.9, ZF + 2.6], [41.0, 0.9, ZF + H + 40]),     # his flat floor is 2 mm wide (rises 0.6 mm at the honeycomb wall, x 41.3)
+                    v1.box([29.0, -3.5, ZF + 5.6], [42.5, 3.5, ZF + H + 40])])    # full 8 mm above the R3 sides
+    holes_ = [v1.box([HEX_X[0] + 3.0, sy * 6.0 - 2.5, ZF - 1], [HEX_X[1] - 3.0, sy * 6.0 + 2.5, ZF + H + 40]) for sy in (-1, 1)]
+    hit = trimesh.boolean.intersection([mesh, v1.union([run] + holes_)], engine="manifold").volume
+    print(f"  cable path open at the back (channel, then up out of the hexagons, 40 mm): "
+          f"{'yes' if hit < 0.5 else f'NO ({hit:.1f} mm3)'}")
 
     for z in (ZF + H + 0.3, ZF + H + GUSSET + 0.5):
         area, sigma, c = section_stress(mesh, z)
